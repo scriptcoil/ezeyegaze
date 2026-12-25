@@ -1,0 +1,15 @@
+import { launch, ok, finish } from './helpers.mjs';
+const browser = await launch(); const page = await (await browser.newContext({ viewport: { width: 1200, height: 800 } })).newPage(); page.errors = [];
+page.on('pageerror', e => page.errors.push(e.message));
+await page.goto((process.env.BASE_URL || 'http://localhost:8000') + '/index.html'); await page.waitForTimeout(800); await page.click('#hClose');
+await page.click('#bSettings'); await page.waitForTimeout(200);
+await page.mouse.click(5, 400); await page.waitForTimeout(200);
+ok(await page.locator('#dCloseAsk[open]').count() === 1 && await page.locator('#dSet[open]').count() === 1, 'clicking the background asks before closing');
+await page.click('#caNo'); ok(await page.locator('#dSet[open]').count() === 1 && await page.locator('#dCloseAsk[open]').count() === 0, 'Keep editing leaves the window open');
+await page.click('#dSet h2, #dSet legend'); ok(await page.locator('#dCloseAsk[open]').count() === 0, 'clicking inside does not ask');
+await page.mouse.click(5, 400); await page.click('#caYes'); ok(await page.locator('#dSet[open]').count() === 0, 'Close closes it');
+await page.evaluate(() => document.querySelector('#dHelp').showModal()); await page.mouse.click(5, 400); ok(await page.locator('#dHelp[open]').count() === 0, 'Help closes directly');
+await page.click('#bSettings'); await page.evaluate(() => toast('Hello toast', 5000)); await page.waitForTimeout(150);
+const top = await page.evaluate(() => { const t = document.querySelector('#toast'); return t.matches(':popover-open') && getComputedStyle(t).display !== 'none' && t.getBoundingClientRect().width > 0; });
+ok(top, 'the message shows above an open window');
+await finish(browser, [page]);

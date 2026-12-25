@@ -1,0 +1,4 @@
+[
+  { "code": "en", "name": "English", "dir": "ltr", "speech": "en-US", "symbols": "en" },
+  { "code": "he", "name": "עברית", "dir": "rtl", "speech": "he-IL", "symbols": "he" }
+]

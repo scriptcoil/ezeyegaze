@@ -1,0 +1,258 @@
+{
+ "name": "EzEyeGaze built-in",
+ "components": [
+  {
+   "id": "balloons",
+   "name": "Pop the balloons",
+   "icon": "🎈",
+   "type": "game",
+   "description": "Look at a balloon to pop it. Fun sounds and confetti.",
+   "entry": "balloons/index.html",
+   "config": {
+    "count": 8
+   }
+  },
+  {
+   "id": "memory",
+   "name": "Memory match",
+   "icon": "🃏",
+   "type": "game",
+   "description": "Find the matching pairs. Says each picture's name.",
+   "entry": "memory/index.html",
+   "config": {
+    "pairs": [
+     {
+      "e": "🐶",
+      "n": "dog"
+     },
+     {
+      "e": "🐱",
+      "n": "cat"
+     },
+     {
+      "e": "🐟",
+      "n": "fish"
+     },
+     {
+      "e": "🐦",
+      "n": "bird"
+     },
+     {
+      "e": "🐮",
+      "n": "cow"
+     },
+     {
+      "e": "🐸",
+      "n": "frog"
+     }
+    ]
+   }
+  },
+  {
+   "id": "find-animal",
+   "name": "Find the animal",
+   "icon": "🐾",
+   "type": "game",
+   "description": "Hear a name, look at the right animal. No wrong-answer penalty.",
+   "entry": "findit/index.html",
+   "config": {
+    "mode": "name",
+    "rounds": 6,
+    "options": 3,
+    "items": [
+     {
+      "e": "🐶",
+      "n": "dog"
+     },
+     {
+      "e": "🐱",
+      "n": "cat"
+     },
+     {
+      "e": "🐟",
+      "n": "fish"
+     },
+     {
+      "e": "🐦",
+      "n": "bird"
+     },
+     {
+      "e": "🐮",
+      "n": "cow"
+     },
+     {
+      "e": "🐸",
+      "n": "frog"
+     },
+     {
+      "e": "🐴",
+      "n": "horse"
+     },
+     {
+      "e": "🐘",
+      "n": "elephant"
+     }
+    ]
+   }
+  },
+  {
+   "id": "find-colour",
+   "name": "Find the colour",
+   "icon": "🎨",
+   "type": "game",
+   "description": "Hear a colour, look at it.",
+   "entry": "findit/index.html",
+   "config": {
+    "mode": "name",
+    "rounds": 6,
+    "options": 3,
+    "items": [
+     {
+      "c": "#e53935",
+      "n": "red"
+     },
+     {
+      "c": "#1e88e5",
+      "n": "blue"
+     },
+     {
+      "c": "#43a047",
+      "n": "green"
+     },
+     {
+      "c": "#fdd835",
+      "n": "yellow"
+     },
+     {
+      "c": "#fb8c00",
+      "n": "orange"
+     },
+     {
+      "c": "#8e24aa",
+      "n": "purple"
+     },
+     {
+      "c": "#ec407a",
+      "n": "pink"
+     }
+    ]
+   }
+  },
+  {
+   "id": "find-fruit",
+   "name": "Find the fruit",
+   "icon": "🍎",
+   "type": "game",
+   "description": "Hear a fruit, look at it.",
+   "entry": "findit/index.html",
+   "config": {
+    "mode": "name",
+    "rounds": 6,
+    "options": 3,
+    "items": [
+     {
+      "e": "🍎",
+      "n": "apple"
+     },
+     {
+      "e": "🍌",
+      "n": "banana"
+     },
+     {
+      "e": "🍇",
+      "n": "grapes"
+     },
+     {
+      "e": "🍓",
+      "n": "strawberry"
+     },
+     {
+      "e": "🍑",
+      "n": "peach"
+     },
+     {
+      "e": "🍉",
+      "n": "watermelon"
+     },
+     {
+      "e": "🍐",
+      "n": "pear"
+     }
+    ]
+   }
+  },
+  {
+   "id": "counting",
+   "name": "Counting",
+   "icon": "🔢",
+   "type": "game",
+   "description": "Count the pictures and choose the number.",
+   "entry": "findit/index.html",
+   "config": {
+    "mode": "count",
+    "rounds": 5,
+    "max": 5,
+    "items": [
+     {
+      "e": "🍎"
+     },
+     {
+      "e": "⭐"
+     },
+     {
+      "e": "🐟"
+     },
+     {
+      "e": "🎈"
+     }
+    ]
+   }
+  },
+  {
+   "id": "sparkles",
+   "name": "Magic sparkles",
+   "icon": "✨",
+   "type": "game",
+   "description": "Move your eyes or mouse to make sparkles and music. No rules, no losing.",
+   "entry": "sparkles/index.html",
+   "config": {}
+  },
+  {
+   "id": "piano",
+   "name": "Piano",
+   "icon": "🎹",
+   "type": "game",
+   "description": "Look at a key to play it, or follow the shining keys to play a song.",
+   "entry": "piano/index.html",
+   "config": {}
+  },
+  {
+   "id": "book",
+   "name": "Talking book",
+   "icon": "📖",
+   "type": "book",
+   "description": "Page-by-page book that reads aloud. Edit pages with the ✏️ button inside.",
+   "entry": "book/index.html",
+   "config": {
+    "pages": [
+     {
+      "text": "The little cat woke up.",
+      "emoji": "🐱"
+     },
+     {
+      "text": "She was hungry.",
+      "emoji": "🥛"
+     },
+     {
+      "text": "She drank her milk. Yum!",
+      "emoji": "😋"
+     },
+     {
+      "text": "The end.",
+      "emoji": "🌙"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0b22}canvas{display:block;width:100%;height:100%;touch-action:none}</style></head><body>
+<canvas id="c"></canvas>
+<script>
+Ez.ready(() => {
+  const cv = document.getElementById('c'), cx = cv.getContext('2d'), parts = [], scale = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880];
+  let on = false, hue = 0, lastTone = 0, lastX = null, lastY = null;
+  function size() { cv.width = cv.clientWidth; cv.height = cv.clientHeight; }
+  addEventListener('resize', size); size();
+  function spawn(x, y, n, spd) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = (.5 + Math.random()) * spd; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, h: hue + Math.random() * 40, s: 3 + Math.random() * 6 }); } hue = (hue + 7) % 360; }
+  addEventListener('pointermove', e => {
+    if (!on) return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    spawn(x, y, 4, 2);
+    const t = performance.now(); if (t - lastTone > 140 && (lastX === null || Math.hypot(x - lastX, y - lastY) > 30)) { lastTone = t; lastX = x; lastY = y; Ez.tone(scale[Math.min(scale.length - 1, Math.floor(x / r.width * scale.length))], .35, 'sine', .12); }
+  });
+  addEventListener('pointerdown', e => { if (!on) return; const r = cv.getBoundingClientRect(); spawn(e.clientX - r.left, e.clientY - r.top, 50, 6); Ez.pop(); });
+  (function loop() {
+    cx.globalCompositeOperation = 'source-over'; cx.fillStyle = 'rgba(11,11,34,.2)'; cx.fillRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = 'lighter';
+    for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += .03; p.life -= .016; if (p.life <= 0) { parts.splice(i, 1); continue; }
+      cx.fillStyle = `hsla(${p.h},100%,60%,${p.life})`; cx.beginPath(); cx.arc(p.x, p.y, p.s * p.life, 0, 6.28); cx.fill(); }
+    requestAnimationFrame(loop);
+  })();
+  Ez.start({ icon: '✨', text: Ez.t('Move your eyes or your mouse to make magic'), play: () => { on = true; } });
+});
+</script></body></html>

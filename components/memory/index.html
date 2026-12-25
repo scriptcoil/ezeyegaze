@@ -1,0 +1,37 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#fdf6e3;font-family:system-ui,sans-serif}
+#g{display:grid;height:100%;gap:1.6vh 1.6vw;padding:1.6vh 1.6vw;box-sizing:border-box}
+.c{border:0;border-radius:16px;background:#4d96ff;color:#fff;font-size:min(14vh,14vw);transition:transform .25s,background .2s;min-width:0;min-height:0;padding:0}
+.c.up{background:#fff;border:4px solid #4d96ff;transform:scale(1.04)}
+.c.done{background:#c8f2c8;border:4px solid #3ddc84;transform:scale(.96)}
+</style></head><body><div id="g"></div>
+<script>
+Ez.ready(() => {
+  const pairs = (Ez.config.pairs || []).slice(0, 10), g = document.getElementById('g');
+  let open = [], lock = false, found = 0, tries = 0;
+  function build() {
+    const deck = pairs.flatMap(p => [p, p]).sort(() => Math.random() - .5), cols = deck.length <= 12 ? 4 : 5;
+    g.style.gridTemplateColumns = `repeat(${cols},1fr)`; g.style.gridTemplateRows = `repeat(${Math.ceil(deck.length / cols)},1fr)`;
+    g.innerHTML = ''; open = []; found = 0; tries = 0; lock = false;
+    deck.forEach(p => {
+      const b = document.createElement('button'); b.className = 'c'; b.dataset.dwell = 1; b.textContent = '❓';
+      b.onclick = () => {
+        if (lock || b.classList.contains('up') || b.classList.contains('done')) return;
+        b.classList.add('up'); b.textContent = p.e; Ez.speak(Ez.w(p.n)); Ez.tone(440 + open.length * 110, .15, 'sine', .15); open.push({ b, p });
+        if (open.length < 2) return;
+        lock = true; tries++; const [x, y] = open;
+        setTimeout(() => {
+          if (x.p === y.p) { x.b.className = y.b.className = 'c done'; Ez.tone(784, .2, 'triangle', .25); setTimeout(() => Ez.tone(1047, .3, 'triangle', .25), 180);
+            if (++found === pairs.length) setTimeout(() => Ez.end({ message: Ez.t('You did it!'), stars: tries <= pairs.length + 1 ? 3 : tries <= pairs.length * 2 ? 2 : 1, again: build }), 600); }
+          else [x, y].forEach(z => { z.b.className = 'c'; z.b.textContent = '❓'; });
+          open = []; lock = false;
+        }, 1500);
+      };
+      g.appendChild(b);
+    });
+  }
+  build();
+  Ez.start({ icon: '🃏', text: Ez.t('Find the matching pairs') });
+});
+</script></body></html>

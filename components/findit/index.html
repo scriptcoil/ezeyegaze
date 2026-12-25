@@ -1,0 +1,58 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#f1f7ff;font-family:system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%}
+#bar{display:flex;align-items:center;gap:2vw;padding:1.5vh 2vw}
+#q{flex:1;font-size:min(7vh,46px);font-weight:700;color:#123}
+#say{border:0;border-radius:14px;background:#4d96ff;color:#fff;font-size:min(6vh,34px);padding:1vh 2vw}
+#dots{font-size:min(4vh,24px);letter-spacing:.2em;color:#4d96ff}
+#panel{text-align:center;font-size:min(14vh,90px);line-height:1.1;display:none;padding:0 2vw}
+#opts{flex:1;min-height:0;display:grid;gap:2vh 2vw;padding:2vh 2vw;box-sizing:border-box}
+.o{border:0;border-radius:22px;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.15);font-size:min(24vh,22vw);min-width:0;min-height:0;transition:transform .2s,opacity .3s;padding:0;display:flex;align-items:center;justify-content:center}
+.o.num{font-size:min(30vh,26vw);font-weight:800;color:#1e5bd8}
+.o.ok{background:#c8f2c8;box-shadow:0 0 0 8px #3ddc84;transform:scale(1.06)}
+.o.no{opacity:.15;transform:scale(.85);pointer-events:none}
+</style></head><body>
+<div id="app"><div id="bar"><div id="q"></div><button id="say" data-dwell>🔊</button><div id="dots"></div></div><div id="panel"></div><div id="opts"></div></div>
+<script>
+Ez.ready(() => {
+  const C = Ez.config, items = C.items || [], rounds = Math.min(12, C.rounds || 6), nopt = Math.min(5, Math.max(2, C.options || 3)), count = C.mode === 'count', max = Math.min(9, C.max || 5);
+  const $ = s => document.getElementById(s), rnd = n => Math.floor(Math.random() * n), shuffle = a => a.sort(() => Math.random() - .5);
+  let round = 0, firstTry = 0, missed = false, target = null, deck = [], busy = false;
+  const prompt = () => count ? Ez.t('How many?') : Ez.t('Find: {name}', { name: Ez.w(target.n) });
+  function next() {
+    if (round >= rounds) return Ez.end({ stars: firstTry / rounds >= .8 ? 3 : firstTry / rounds >= .5 ? 2 : 1, message: Ez.t('Well done!'), again: begin });
+    busy = false; missed = false; $('dots').textContent = '●'.repeat(round) + '○'.repeat(rounds - round);
+    const o = $('opts'); o.innerHTML = ''; let choices;
+    if (count) {
+      const k = 1 + rnd(max), it = items[rnd(items.length)] || { e: '⭐' }; target = { n: String(k), k };
+      $('panel').style.display = 'block'; $('panel').textContent = it.e.repeat(k);
+      const set = new Set([k]); while (set.size < Math.min(nopt, max)) set.add(1 + rnd(max));
+      choices = shuffle([...set]).map(v => ({ v, text: String(v), num: true }));
+    } else {
+      if (!deck.length) deck = shuffle(items.slice()); target = deck.pop();
+      const others = shuffle(items.filter(x => x !== target)).slice(0, nopt - 1);
+      choices = shuffle([target, ...others]).map(it => ({ v: it, it }));
+    }
+    o.style.gridTemplateColumns = `repeat(${choices.length},1fr)`;
+    choices.forEach(ch => {
+      const b = document.createElement('button'); b.className = 'o' + (ch.num ? ' num' : ''); b.dataset.dwell = 1;
+      if (ch.num) b.textContent = ch.text; else if (ch.it.c) b.style.background = ch.it.c; else b.textContent = ch.it.e;
+      b.onclick = () => {
+        if (busy) return;
+        const right = count ? ch.v === target.k : ch.v === target;
+        if (right) { busy = true; b.classList.add('ok'); if (!missed) firstTry++; Ez.tone(660, .15, 'triangle', .25); setTimeout(() => Ez.tone(880, .25, 'triangle', .25), 150);
+          Ez.speak(count ? String(target.k) : Ez.t('Yes!')); round++; setTimeout(next, 1500); }
+        else { missed = true; b.classList.add('no'); Ez.tone(220, .25, 'sine', .15); Ez.speak(Ez.t('Try again')); }
+      };
+      o.appendChild(b);
+    });
+    $('q').textContent = prompt(); setTimeout(() => Ez.speak(prompt()), 350);
+  }
+  function begin() { round = 0; firstTry = 0; deck = []; next(); }
+  $('say').onclick = () => Ez.speak(prompt());
+  // the game is visible behind the start screen; it only starts (and speaks) after Start
+  $('dots').textContent = '○'.repeat(rounds);
+  Ez.start({ icon: count ? '🔢' : '🔎', text: count ? Ez.t('Count and choose the number') : Ez.t('Look at the right picture'), play: begin });
+});
+</script></body></html>

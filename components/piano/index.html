@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#1f1a33;font-family:system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%}
+#bar{display:flex;gap:2vw;padding:1.5vh 2vw;align-items:center;color:#fff}
+#song{border:0;border-radius:14px;background:#8e5bff;color:#fff;font-size:min(6vh,32px);padding:1vh 2.5vw}
+#msg{font-size:min(5vh,28px)}
+#keys{flex:1;min-height:0;display:flex;gap:1.2vw;padding:1vh 2vw 2vh}
+.k{flex:1;border:0;border-radius:14px 14px 22px 22px;font-size:min(5vh,30px);color:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding-bottom:2vh;transition:transform .12s,filter .12s;min-width:0}
+.k.on{transform:translateY(1.2vh);filter:brightness(1.35)}
+.k.hint{animation:pulse .8s ease-in-out infinite alternate;box-shadow:0 0 0 .8vh #fff}
+@keyframes pulse{from{filter:brightness(1)}to{filter:brightness(1.5)}}
+</style></head><body>
+<div id="app"><div id="bar"><button id="song" data-dwell>🎵</button><div id="msg"></div></div><div id="keys"></div></div>
+<script>
+Ez.ready(() => {
+  const freqs = [262, 294, 330, 349, 392, 440, 494, 523], cols = ['#ff5a5f', '#ff9f45', '#ffd23f', '#3ddc84', '#2ec4c4', '#4d96ff', '#8e5bff', '#ff6fb5'], names = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'C'];
+  const melody = [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0];   // Twinkle, twinkle
+  const keys = document.getElementById('keys'), msg = document.getElementById('msg'); let song = -1;
+  function showHint() { [...keys.children].forEach((k, i) => k.classList.toggle('hint', song >= 0 && melody[song] === i)); }
+  function play(i, b) {
+    Ez.tone(freqs[i], .7, 'triangle', .3); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 200);
+    if (song >= 0 && melody[song] === i) { song++; if (song >= melody.length) { song = -1; msg.textContent = ''; showHint(); setTimeout(() => Ez.end({ message: Ez.t('Beautiful!'), stars: 3, again: startSong }), 600); } else showHint(); }
+  }
+  freqs.forEach((f, i) => { const b = document.createElement('button'); b.className = 'k'; b.style.background = cols[i]; b.textContent = names[i]; b.dataset.dwell = 1; b.dataset.dwellMs = 500; b.onclick = () => play(i, b); keys.appendChild(b); });
+  function startSong() { song = 0; msg.textContent = Ez.t('Play the shining keys'); showHint(); }
+  document.getElementById('song').onclick = () => { if (song >= 0) { song = -1; msg.textContent = ''; showHint(); } else startSong(); };
+  document.getElementById('song').textContent = '🎵 ' + Ez.t('Song');
+  Ez.start({ icon: '🎹', text: Ez.t('Look at a key to play it') });
+});
+</script></body></html>

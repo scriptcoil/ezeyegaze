@@ -1,0 +1,48 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;background:linear-gradient(#7cc8ff,#e8f7ff)}
+#top{position:absolute;top:0;left:0;right:0;height:8vh;display:flex;align-items:center;justify-content:center;font-size:min(6vh,36px);font-weight:700;color:#134;z-index:2}
+#sky{position:absolute;left:0;right:0;top:8vh;bottom:0}
+.b{position:absolute;border:0;padding:0;border-radius:50% 50% 46% 46%/58% 58% 42% 42%;box-shadow:inset -.4em -.6em 0 rgba(0,0,0,.12),inset .5em .5em 0 rgba(255,255,255,.35);
+  animation:up .9s cubic-bezier(.2,.8,.3,1) backwards, bob 2.4s ease-in-out infinite alternate}
+.b::after{content:"";position:absolute;left:50%;top:99%;width:0;height:0;margin-left:-.45em;border:.45em solid transparent;border-bottom-color:inherit;border-top:0}
+.b::before{content:"";position:absolute;left:50%;top:100%;width:2px;height:7vh;background:rgba(0,0,0,.35);transform:translateX(-50%)}
+.b.gone{animation:none;transform:scale(1.5);opacity:0;transition:transform .2s,opacity .2s;pointer-events:none}
+@keyframes up{from{transform:translateY(70vh)}}
+@keyframes bob{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-1.8vh) rotate(3deg)}}
+.p{position:absolute;width:1.4vh;height:1.4vh;border-radius:50%;pointer-events:none}
+</style></head><body>
+<div id="top"></div><div id="sky"></div>
+<script>
+Ez.ready(() => {
+  const N = Math.min(14, Math.max(1, +Ez.config.count || 8)), sky = document.getElementById('sky'), top = document.getElementById('top');
+  const colors = ['#ff5a5f', '#ffd23f', '#3ddc84', '#4d96ff', '#b46bff', '#ff9f45', '#ff6fb5'], notes = [523, 587, 659, 784, 880, 1047];
+  let left = 0;
+  function layout() {
+    const W = sky.clientWidth, H = sky.clientHeight, cols = N <= 3 ? N : N <= 8 ? Math.ceil(N / 2) : Math.ceil(N / 3), rows = Math.ceil(N / cols);
+    const cw = W / cols, ch = H / rows, bh = Math.min(ch * .72, cw * .95 / .8), bw = bh * .8;
+    [...sky.querySelectorAll('.b')].forEach((b, i) => { const c = i % cols, r = Math.floor(i / cols); b.style.width = bw + 'px'; b.style.height = bh + 'px';
+      b.style.left = (c * cw + (cw - bw) / 2) + 'px'; b.style.top = (r * ch + (ch - bh) / 2 - bh * .05) + 'px'; });
+  }
+  function burst(b) {
+    const r = b.getBoundingClientRect(), s = sky.getBoundingClientRect(), x = r.left - s.left + r.width / 2, y = r.top - s.top + r.height / 2;
+    for (let i = 0; i < 16; i++) { const p = document.createElement('div'); p.className = 'p'; p.style.background = b.style.background; p.style.left = x + 'px'; p.style.top = y + 'px'; sky.appendChild(p);
+      const a = Math.random() * 6.28, d = 60 + Math.random() * 120; p.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(.2)`, opacity: 0 }], { duration: 600, easing: 'ease-out' }).onfinish = () => p.remove(); }
+  }
+  function build() {
+    sky.innerHTML = ''; left = N; top.textContent = '🎈 ' + N;
+    for (let i = 0; i < N; i++) {
+      const b = document.createElement('button'); b.className = 'b'; b.dataset.dwell = 1; b.style.background = colors[i % colors.length]; b.style.color = colors[i % colors.length];
+      b.style.animationDelay = (i * .12) + 's,' + (i * .3) + 's';
+      b.onclick = () => { if (b.classList.contains('gone')) return; b.classList.add('gone'); burst(b); Ez.pop(); Ez.tone(notes[Math.floor(Math.random() * notes.length)], .25, 'triangle', .2);
+        top.textContent = '🎈 ' + (--left);
+        if (left === 0) setTimeout(() => Ez.end({ message: Ez.t('Well done!'), stars: 3, again: build }), 700); };
+      sky.appendChild(b);
+    }
+    layout();
+  }
+  addEventListener('resize', layout);
+  build();
+  Ez.start({ icon: '🎈', text: Ez.t('Look at a balloon to pop it') });
+});
+</script></body></html>

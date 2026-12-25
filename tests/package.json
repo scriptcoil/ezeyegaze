@@ -1,0 +1,5 @@
+{ "name": "ezeyegaze-tests", "private": true, "type": "module",
+  "scripts": {
+    "i18n": "node ../tools/extract-i18n.mjs --check he",
+    "test": "npm run i18n && node unit-gaze.mjs && node e2e-ui.mjs && node e2e-games.mjs && node e2e-i18n.mjs && node e2e-data.mjs && node e2e-camera.mjs && node e2e-modal.mjs && node e2e-edit.mjs && node e2e-style-lists.mjs && node e2e-access.mjs && node e2e-media.mjs && node e2e-apps.mjs && node e2e-users.mjs && node e2e-camera-sets.mjs" },
+  "devDependencies": { "playwright-core": "^1.50.0" } }

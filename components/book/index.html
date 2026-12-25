@@ -1,0 +1,52 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;font-family:system-ui;background:#fffdf5}
+#v{display:flex;flex-direction:column;height:100%}
+#pic{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;font-size:min(30vh,200px)}
+#pic img{max-width:90%;max-height:100%;object-fit:contain}
+#txt{font-size:clamp(24px,5vw,56px);text-align:center;padding:8px 16px}
+#nav{display:flex;gap:12px;padding:12px}
+#nav button{flex:1;font-size:30px;border:0;border-radius:14px;padding:18px;background:#4d96ff;color:#fff}
+#nav button.mid{background:#6bcB77;flex:0 0 28%}
+#ed{display:none;padding:12px;overflow:auto;height:100%;box-sizing:border-box}
+.pg{border:1px solid #ccc;border-radius:10px;padding:8px;margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pg textarea{flex:1;min-width:200px;font:inherit}.pg input[type=text]{width:60px;font-size:24px}
+#pen{position:fixed;top:6px;right:6px;opacity:.6;border:0;border-radius:8px;padding:6px 10px}
+</style></head><body>
+<button id="pen">✏️</button>
+<div id="v"><div id="pic"></div><div id="txt" dir="auto"></div>
+<div id="nav"><button id="prev" data-dwell>⬅</button><button class="mid" id="read" data-dwell>🔊</button><button id="next" data-dwell>➡</button></div></div>
+<div id="ed"></div>
+<script>
+Ez.ready(() => {
+  let pages = (Ez.config.pages && Ez.config.pages.length) ? Ez.config.pages : [{ text: Ez.t('Empty book. Press ✏️ to add pages.'), emoji: '📖' }];
+  let i = 0; const $ = s => document.querySelector(s);
+  function show(read) {
+    const p = pages[i]; $('#pic').innerHTML = '';
+    if (p.image) { const im = document.createElement('img'); im.src = p.image; $('#pic').appendChild(im); } else $('#pic').textContent = p.emoji || '';
+    $('#txt').textContent = p.text || ''; const rtl = document.documentElement.dir === 'rtl';
+    $('#prev').style.visibility = i ? 'visible' : 'hidden'; $('#prev').textContent = rtl ? '➡' : '⬅';
+    $('#next').textContent = i < pages.length - 1 ? (rtl ? '⬅' : '➡') : '🔁'; if (read) Ez.speak(p.text);
+  }
+  $('#prev').onclick = () => { i = Math.max(0, i - 1); show(true); };
+  $('#next').onclick = () => { i = i < pages.length - 1 ? i + 1 : 0; show(true); };
+  $('#read').onclick = () => Ez.speak(pages[i].text);
+  const toData = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 800 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = im.width * k; c.height = im.height * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); r(c.toDataURL('image/jpeg', .8)); }; im.src = fr.result; }; fr.readAsDataURL(f); });
+  function editor() {
+    $('#v').style.display = 'none'; const ed = $('#ed'); ed.style.display = 'block'; ed.innerHTML = '<h3>' + Ez.t('Edit book') + '</h3>';
+    pages.forEach((p, n) => {
+      const d = document.createElement('div'); d.className = 'pg';
+      const t = document.createElement('textarea'); t.value = p.text || ''; t.rows = 2; t.oninput = () => p.text = t.value;
+      const e = document.createElement('input'); e.type = 'text'; e.value = p.emoji || ''; e.oninput = () => p.emoji = e.value; e.title = 'emoji';
+      const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { if (f.files[0]) p.image = await toData(f.files[0]); };
+      const x = document.createElement('button'); x.textContent = '🗑'; x.onclick = () => { pages.splice(n, 1); editor(); };
+      d.append(t, e, f, x); ed.appendChild(d);
+    });
+    const add = document.createElement('button'); add.textContent = Ez.t('+ Page'); add.onclick = () => { pages.push({ text: '', emoji: '' }); editor(); };
+    const ok = document.createElement('button'); ok.textContent = Ez.t('✔ Save'); ok.style.marginLeft = '8px';
+    ok.onclick = () => { if (!pages.length) pages = [{ text: '', emoji: '📖' }]; Ez.saveConfig({ pages }); i = 0; ed.style.display = 'none'; $('#v').style.display = 'flex'; show(false); };
+    ed.append(add, ok);
+  }
+  $('#pen').onclick = editor; show(false);
+});
+</script></body></html>

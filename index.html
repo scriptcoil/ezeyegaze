@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EzEyeGaze</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2b3345"><link rel="icon" href="icon.svg">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#1d2330;color:#222}
+#app{display:flex;flex-direction:column;height:100%}
+button{font:inherit;cursor:pointer}
+.bar{display:flex;gap:8px;align-items:center;padding:6px 8px;background:#2b3345;color:#fff;flex-wrap:wrap}
+.bar button,.bar select{background:#41506d;color:#fff;border:0;border-radius:8px;padding:calc(8px*var(--bar,1)) calc(14px*var(--bar,1));font-size:calc(15px*var(--bar,1))}
+.bar button.on{background:#e8a317;color:#000}
+.bar .title{font-weight:600;flex:1;min-width:80px}
+#sentence{display:flex;gap:8px;align-items:stretch;padding:8px;background:#fff;border-bottom:3px solid #2b3345}
+#words{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:calc(56px*var(--bar,1));font-size:calc(28px*var(--bar,1))}
+#words span{background:#e6edf9;border-radius:8px;padding:2px 10px}
+#sentence button{min-width:calc(84px*var(--bar,1));border:0;border-radius:10px;font-size:calc(20px*var(--bar,1));background:#3b82f6;color:#fff;position:relative;overflow:hidden}
+#sentence button.warn{background:#d9534f}
+#sentence button.gray{background:#8892a6}
+#suggest{display:flex;gap:8px;padding:6px 8px;background:#eef2fa;flex-wrap:wrap}
+#suggest:empty{display:none}
+#suggest button{border:2px solid #3b82f6;background:#fff;border-radius:10px;padding:10px 18px;font-size:22px;position:relative;overflow:hidden}
+#editbar{display:none;background:#5a3d8a}
+body.edit #editbar{display:flex}
+#seltools{display:none;background:#4b3274;flex-wrap:wrap;gap:6px;padding:4px 10px;align-items:center}body.edit #seltools{display:flex}
+#seltools button{padding:6px 10px;font-size:14px}#seltools button:disabled{opacity:.4}#seltools button.on{background:#2e9e5b}
+.brow{display:flex;gap:8px;align-items:center;border:1px solid #ddd;border-radius:10px;padding:6px 10px;margin:5px 0}.brow.cur{background:#eef4ff;border-color:#3b82f6}.brow .bname{flex:1;font-weight:600}.brow small{font-weight:400;color:#777}.brow .bbtn{display:flex;gap:4px;flex-wrap:wrap}
+.analysis li.warn{color:#a35a00}.fres{display:flex;flex-direction:column;gap:6px;margin-top:8px}.fhit{text-align:start;padding:10px;border:1px solid #ccd;border-radius:8px;background:#f6f8fc;font:inherit}
+.cell.flash{animation:flash .5s 5 alternate}@keyframes flash{to{outline:8px solid #e8a317;outline-offset:-8px}}
+.bulk{margin:6px 0}
+.wlist{max-height:46vh;overflow:auto;margin-top:8px}.wrow{display:flex;gap:5px;align-items:center;margin:3px 0}.wrow input{flex:1}.wpic{width:36px;height:36px;object-fit:contain;display:flex;align-items:center;justify-content:center;font-size:26px;flex:0 0 36px}
+.swatch{border-radius:8px;display:inline-block}
+.cell.empty{opacity:.35}
+#topbar{background:var(--ui,#2b3345)}
+#gridwrap{flex:1;min-height:0;padding:8px;background:#1d2330}
+#grid{display:grid;gap:8px;height:100%;border-radius:10px;padding:8px;--r:14px;--bw:3px;background-size:cover;background-position:center}
+.cell{position:relative;overflow:hidden;border:var(--bw,3px) solid rgba(0,0,0,.25);border-radius:var(--r,14px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px;min-width:0;min-height:0;font-weight:600;text-align:center}
+.cell .media{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%;overflow:hidden;container-type:size}
+.cell img{width:calc(100%*var(--isz,1));height:calc(100%*var(--isz,1));object-fit:var(--fit,contain)}
+.cell .emoji{font-size:var(--emoji,56px);font-size:calc(min(68cqh,68cqw)*var(--isz,1));line-height:1}
+.cell .lbl{font-size:var(--lbl,26px);line-height:1.1;word-break:break-word}
+.cell.link{border-style:dashed;border-width:calc(var(--bw,3px) + 1px)}
+.slot{border:2px dashed rgba(255,255,255,.5);background:rgba(255,255,255,.12);color:#fff;font-size:32px;border-radius:var(--r,14px)}
+.bar-fill{position:absolute;left:0;bottom:0;height:10px;width:100%;background:rgba(0,0,0,.55);transform:scaleX(0);transform-origin:left;pointer-events:none}
+.dwelling .bar-fill{transform:scaleX(1);transition:transform var(--dwell,1000ms) linear}
+.dwelling,.scan-hl{outline:5px solid var(--hlc,#e8a317);outline-offset:-5px}
+body[data-hl=fill] .dwelling,body[data-hl=fill] .scan-hl{outline:0;box-shadow:inset 0 0 0 999px color-mix(in srgb,var(--hlc,#e8a317) 50%,transparent)}
+body[data-hl=grow] .dwelling,body[data-hl=grow] .scan-hl{outline:0;transform:scale(1.08);z-index:3;box-shadow:0 0 0 5px var(--hlc,#e8a317)}
+body.noclock .bar-fill{display:none}
+.scan-hl{position:relative}.cell.scan-hl{z-index:3}
+#bRest.on{background:#2e9e5b}
+#words .bimg{height:40px;max-width:60px;object-fit:contain}
+#words span{text-align:center;display:inline-block}
+#restMsg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,14,25,.82);color:#fff;font-size:clamp(24px,5vw,56px);z-index:40;text-align:center;pointer-events:none;padding:30px}
+body.resting #topbar{position:relative;z-index:41}
+dialog{border:0;border-radius:14px;padding:18px;max-width:560px;width:94vw;max-height:92vh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h3{margin:0 0 10px}
+dialog label{display:block;margin:8px 0 2px;font-size:13px;color:#555}
+dialog input,dialog select,dialog textarea{width:100%;padding:7px;font:inherit;border:1px solid #bbb;border-radius:6px}
+dialog input[type=color]{padding:0;height:36px}
+dialog input[type=checkbox]{width:auto}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btns button,.mini{padding:8px 14px;border:0;border-radius:8px;background:#3b82f6;color:#fff}
+.btns .gray,.mini.gray{background:#8892a6}.btns .red{background:#d9534f}
+.btns .sp{flex:1;background:none}
+.hint{font-size:12px;color:#777;margin:4px 0}
+fieldset{border:1px solid #ccc;border-radius:8px;margin-top:12px}
+#comp{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;background:#fff}
+#comp[hidden]{display:none}
+#compFrame{flex:1;border:0;width:100%;background:#fff}
+#compBack{position:relative;overflow:hidden}
+dialog button[data-dwell]{position:relative;overflow:hidden}
+#dOpen{max-width:760px;text-align:center}#dOpen h2{font-size:clamp(28px,6vw,52px);margin:10px 0 20px}
+#dOpen .btns button{flex:1;font-size:clamp(26px,5vw,44px);padding:clamp(16px,4vh,34px) 10px;border-radius:18px}
+#dOpen #oYes{background:#2e9e5b}#dOpen #oNo{background:#d9534f}
+@keyframes gzBounce{50%{transform:scale(1.18)}}.gz-pulse{animation:gzBounce 1s ease-in-out infinite}
+#gazeDot{position:fixed;inset:auto;margin:0;padding:0;overflow:visible;border:3px solid #fff;border-radius:50%;background:rgba(232,163,23,.55);width:28px;height:28px;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+#soundHint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);background:#e8a317;color:#000;padding:10px 18px;border-radius:12px;font-weight:600;z-index:90;display:none;max-width:90vw;text-align:center}
+.store-item{display:flex;gap:10px;align-items:center;border:1px solid #ddd;border-radius:10px;padding:8px;margin:6px 0}
+.store-item .ic{font-size:34px}.store-item .tx{flex:1}.store-item small{color:#777;display:block}
+.chip{background:#e6edf9;border-radius:6px;padding:1px 6px;font-size:11px;margin-left:6px}
+body.edit .cell{touch-action:none;cursor:grab}
+.rz{position:absolute;inset-inline-end:0;bottom:0;width:34px;height:34px;background:rgba(0,0,0,.55);color:#fff;border-radius:10px;cursor:nwse-resize;display:flex;align-items:center;justify-content:center;touch-action:none;font-size:16px}
+.ghost{border:4px dashed #5a3d8a;background:rgba(90,61,138,.25);border-radius:14px;pointer-events:none;z-index:5}.ghost.bad{border-color:#d9534f;background:rgba(217,83,79,.3)}
+#symRes{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#symRes img{width:72px;height:72px;object-fit:contain;border:2px solid #ddd;border-radius:8px;cursor:pointer;background:#fff}
+#toast{position:fixed;inset:auto auto 16px 50%;margin:0;border:0;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:10px;max-width:90vw;overflow:visible;font:inherit;font-size:16px}
+#toast:not(:popover-open){display:none}
+#dCloseAsk{max-width:420px;text-align:center}
+.gdlg.ask{max-width:520px}.gdlg .btns .big{flex:1;font-size:clamp(22px,4vw,36px);padding:clamp(14px,3vh,28px) 10px;border-radius:16px}.gdlg .btns .green{background:#2e9e5b}
+.act{border:1px solid #ccd3e0;border-radius:10px;padding:8px;margin:6px 0;background:#f6f8fc}.act-h{display:flex;gap:6px;align-items:center;margin-bottom:4px}.act-h .sp{flex:1}
+.act-h .mini,.mini.red{padding:3px 9px}.mini.red{background:#d9534f}.mini.on{background:#2e9e5b}
+.cell.acc-off{filter:grayscale(1);opacity:.55}.cell.acc-hidden{opacity:.4;outline:3px dashed #888;outline-offset:-3px}.cell.acc-touch::after{content:"👆";position:absolute;top:2px;inset-inline-start:4px;font-size:16px;opacity:.7}
+.cell.sel{outline:5px solid #3b82f6;outline-offset:-5px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar" id="topbar">
+    <button id="bHome" data-dwell>🏠</button>
+    <button id="bBack" data-dwell>⬅</button>
+    <span class="title" id="title"></span>
+    <button id="bGazeFix" hidden title="Fix the gaze position">🎯</button>
+    <button id="bGaze" hidden title="Camera eye gaze on/off">👁</button>
+    <button id="bEdit">✏️ Edit</button>
+    <button id="bSettings">⚙️</button>
+  </div>
+  <div class="bar" id="editbar">
+    <select id="boardSel"></select>
+    <button id="bNewBoard">+ Board</button>
+    <button id="bBoardSet">Board settings</button>
+    <button id="bAIBoard">✨ AI board</button>
+    <button id="bStore">🧩 Components</button>
+    <button id="bExpBoard">⬇ Export board</button>
+    <button id="bAutoSym">🖼 Auto symbols</button>
+    <button id="bHelp">❓</button>
+    <span class="hint" style="color:#ddd">Tap a cell to edit it, or a “+” slot to add one.</span>
+  </div>
+  <div id="sentence">
+    <div id="words" dir="auto"></div>
+    <button id="bSpeak" data-dwell>🔊 Speak<i class="bar-fill"></i></button>
+    <button id="bDel" class="gray" data-dwell>⌫<i class="bar-fill"></i></button>
+    <button id="bClear" class="warn" data-dwell>✖<i class="bar-fill"></i></button>
+  </div>
+  <div id="suggest"></div>
+  <div id="gridwrap"><div id="grid"></div></div>
+</div>
+<div id="comp" hidden><div class="bar"><button id="compBack" data-dwell>⬅ Back<i class="bar-fill"></i></button><span class="title" id="compTitle"></span></div><iframe id="compFrame" sandbox="allow-scripts" title="component"></iframe></div>
+<div id="toast" popover="manual"></div>
+<div id="gazeDot" popover="manual"></div>
+<div id="soundHint">👆 Click or press a key once to turn the sound on</div>
+
+<!-- Component store -->
+<dialog id="dStore">
+  <h3>🧩 Components: books, games, tools</h3>
+  <p class="hint">Components are small single-file web pages. They run in a sandbox: no network, no access to your boards, API keys or other data. They can only speak, add words, and save their own settings.</p>
+  <div id="storeList">Loading…</div>
+  <label>Sources (one per line): owner/repo, owner/repo@branch, or a registry.json URL</label>
+  <textarea id="stSources" rows="3"></textarea>
+  <div class="btns"><button id="stRefresh" class="gray">Refresh</button><button id="stLocal" class="gray">Load .html file…</button><span class="sp"></span><button id="stClose">Close</button></div>
+  <input type="file" id="stFile" accept=".html,text/html" hidden>
+</dialog>
+
+<!-- Cell editor -->
+<dialog id="dCell">
+  <h3>Edit cell</h3>
+  <div class="row"><div><label>Label (shown)</label><input id="cLabel" dir="auto"></div>
+  <div><label>Speak this instead (optional)</label><input id="cSpeak" dir="auto"></div></div>
+  <div class="row"><div><label>Width (cells)</label><input id="cW" type="number" min="1"></div>
+  <div><label>Height (cells)</label><input id="cH" type="number" min="1"></div>
+  <div><label>Column</label><input id="cX" type="number" min="1"></div>
+  <div><label>Row</label><input id="cY" type="number" min="1"></div></div>
+  <div class="row"><div><label>Background</label><input id="cBg" type="color"></div>
+  <div><label>Text color</label><input id="cFg" type="color"></div>
+  <div><label>Icon (emoji)</label><input id="cEmoji"></div></div>
+  <div class="row"><div><label><input type="checkbox" id="cBcOn"> Border colour</label><input id="cBc" type="color" value="#555555"></div>
+  <div><label>Shape</label><select id="cShape"></select></div>
+  <div><label>Font</label><select id="cFf"></select></div></div>
+  <div class="row"><div><label>Style (a look shared by many cells)</label><select id="cStyle"></select></div>
+  <div style="display:flex;gap:6px;align-items:flex-end"><button type="button" class="mini gray" id="cStyleNew">＋ New style from this cell</button><button type="button" class="mini gray" id="cStyleUpd">↻ Update style</button></div></div>
+  <label>Word list (the cell takes its word and picture from a list)</label><select id="cWl"></select>
+  <div class="row"><div><label>Text size (px, 0 = automatic)</label><input id="cFs" type="number" min="0" max="200"></div>
+  <div><label>Text position</label><select id="cTpos"><option value="bottom">Below the picture</option><option value="top">Above the picture</option><option value="hidden">Hidden</option></select></div>
+  <div><label>Picture size (%)</label><input id="cIsz" type="number" min="20" max="100"></div>
+  <div><label>Picture fit</label><select id="cFit"><option value="contain">Whole picture</option><option value="cover">Fill the cell</option></select></div></div>
+  <label>Picture</label>
+  <div class="row"><input id="cImg" type="file" accept="image/*"><button class="mini gray" id="cImgClear" type="button" style="flex:0 0 auto">Remove</button></div>
+  <div class="btns" style="margin-top:6px"><button type="button" id="cSym" class="gray">🔍 Find a free symbol for this word</button></div>
+  <div id="symRes"></div>
+  <label>Own voice recording</label>
+  <div class="btns" style="margin-top:4px">
+    <button type="button" id="cRec">⏺ Record</button>
+    <button type="button" id="cPlay" class="gray">▶ Play</button>
+    <button type="button" id="cRecClear" class="gray">Remove</button>
+    <span id="cRecState" class="hint"></span>
+  </div>
+  <fieldset id="cCompBox" hidden><legend>🧩 Component</legend><div id="cCompName"></div>
+    <label>Component settings (JSON)</label><textarea id="cConfig" rows="4" style="font-family:monospace"></textarea>
+    <button type="button" class="mini gray" id="cCompClear" style="margin-top:6px">Detach component</button></fieldset>
+  <fieldset id="cAct"><legend>When this cell is selected</legend>
+    <div id="cQuick">
+      <p class="hint">By default the cell speaks its text and adds it to the message.</p>
+      <label>Open a phone call, message or website (optional)</label>
+      <input id="cUrl" placeholder="tel:+15551234567   sms:+15551234567   mailto:…   https://…">
+      <label><input type="checkbox" id="cAsk"> Ask before opening (recommended for calls)</label>
+      <label>Opens another board (makes this a folder button)</label>
+      <select id="cLink"></select>
+      <button type="button" id="cActsOn" class="mini gray" style="margin-top:8px">⚙ Several actions in order…</button>
+    </div>
+    <div id="cActsBox" hidden></div>
+  </fieldset>
+  <div class="btns"><button id="cSave">Save</button><button class="gray" id="cCancel">Cancel</button><span class="sp"></span><button class="red" id="cDelete">Delete</button></div>
+</dialog>
+
+<!-- Board settings -->
+<dialog id="dBoard">
+  <h3>Board settings</h3>
+  <label>Name</label><input id="bName" dir="auto">
+  <div class="row"><div><label>Columns</label><input id="bCols" type="number" min="1" max="20"></div>
+  <div><label>Rows</label><input id="bRows" type="number" min="1" max="20"></div>
+  <div><label>Background color</label><input id="bBg" type="color"></div></div>
+  <label>Background image</label>
+  <div class="row"><input id="bImg" type="file" accept="image/*"><button class="mini gray" id="bImgClear" type="button" style="flex:0 0 auto">Remove</button></div>
+  <div class="row"><div><label>Space between cells (px)</label><input id="bGap" type="number" min="0" max="40"></div>
+  <div><label>Corner roundness (px)</label><input id="bRad" type="number" min="0" max="60"></div>
+  <div><label>Border width (px)</label><input id="bBw" type="number" min="0" max="12"></div></div>
+  <label><input type="checkbox" id="bBar"> Show the sentence bar on this board</label>
+  <div class="btns"><button id="bbSave">Save</button><button class="gray" id="bbCancel">Cancel</button><span class="sp"></span><button class="red" id="bbDelete">Delete board</button></div>
+</dialog>
+
+<!-- AI board -->
+<dialog id="dAIBoard">
+  <h3>✨ Create a board with AI</h3>
+  <p class="hint">Describe the board. Example: “Kitchen and food words for a 4-year-old”, or “Hebrew words for the playground”.</p>
+  <textarea id="aiPrompt" rows="3"></textarea>
+  <div class="row"><div><label>Number of cells</label><input id="aiCount" type="number" value="12" min="2" max="40"></div></div>
+  <label><input type="checkbox" id="aiSym" checked> Add free symbols (ARASAAC) to the cells</label>
+  <div class="btns"><button id="aiGo">Create</button><button class="gray" id="aiCancel">Cancel</button><span id="aiState" class="hint"></span></div>
+</dialog>
+
+<!-- Confirm before opening a call / link -->
+<dialog id="dOpen">
+  <h2 id="oQ"></h2>
+  <div class="btns"><button id="oNo" data-dwell>✖ No<i class="bar-fill"></i></button><button id="oYes" data-dwell>✔ Yes<i class="bar-fill"></i></button></div>
+</dialog>
+
+<dialog id="dCloseAsk">
+  <h2>Close this window?</h2>
+  <p class="hint">Anything you have not saved will be lost.</p>
+  <div class="btns"><button id="caNo" data-dwell>↩ Keep editing<i class="bar-fill"></i></button><button id="caYes" class="warn" data-dwell>✔ Close<i class="bar-fill"></i></button></div>
+</dialog>
+
+<!-- Translations -->
+<dialog id="dLang">
+  <h3>🌐 Translations</h3>
+  <p class="hint">Translate the whole app into any language. Use AI to translate automatically, or import a file. Share your file with the project (locales/ folder) so everyone gets it.</p>
+  <div class="row"><div><label>Language name (written in that language)</label><input id="lName"></div>
+  <div><label>Code (for example fr, ar, ru)</label><input id="lCode"></div>
+  <div><label>Direction</label><select id="lDir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></div></div>
+  <div class="row"><div><label>Speech language (for example fr-FR)</label><input id="lSpeech"></div>
+  <div><label>Symbol language (ARASAAC code)</label><input id="lSym"></div></div>
+  <div class="btns"><button type="button" id="lAI">✨ Translate with AI</button>
+  <button type="button" id="lImport" class="gray">⬆ Import file…</button>
+  <button type="button" id="lExport" class="gray">⬇ Export this language</button>
+  <button type="button" id="lTemplate" class="gray">⬇ Empty template</button>
+  <button type="button" id="lDel" class="red">Remove this language</button></div>
+  <p class="hint" id="lState"></p>
+  <div class="btns"><button id="lClose">Close</button></div>
+  <input type="file" id="lFile" accept="application/json,.json" hidden>
+</dialog>
+
+<!-- Help -->
+<dialog id="dHelp">
+  <h3>Welcome 👋</h3>
+  <ol style="line-height:1.7">
+    <li data-i18n-html><b>Use it:</b> look at (or tap) a cell. A bar fills, then it activates: it speaks, opens a screen or starts a game.</li>
+    <li data-i18n-html><b>Main menu:</b> the first screen has Talk, Calls, Games and Books. Every button on it can be changed or replaced.</li>
+    <li data-i18n-html><b>Change anything:</b> press <b>✏️ Edit</b>. Tap a cell to edit its text, size, colours, picture, voice, link or phone number. Drag a cell to move it, drag its ◢ corner to resize it, tap <b>+</b> to add one.</li>
+    <li data-i18n-html><b>Pictures:</b> <b>🔍 Find a free symbol</b> inside a cell, or <b>🖼 Auto symbols</b> to fill a whole board.</li>
+    <li data-i18n-html><b>Your voice:</b> in a cell, press <b>⏺ Record</b> to use a parent's or teacher's voice.</li>
+    <li data-i18n-html><b>Books &amp; games:</b> <b>🧩 Components</b> adds more of them to a board.</li>
+    <li data-i18n-html><b>Calls:</b> in a cell, fill in “Open a phone call, message or website”. The phone's own app makes the call, and the child is asked to confirm first.</li>
+    <li data-i18n-html><b>Smart AI (optional):</b> ⚙️ → Smart AI. Then ✨ makes whole boards and suggests next words.</li>
+    <li data-i18n-html><b>Languages:</b> ⚙️ → Language. Add any language, with right-to-left support.</li>
+    <li data-i18n-html><b>Settings:</b> ⚙️ for dwell time, sizes, voice and a PIN that stops children entering edit mode.</li>
+  </ol>
+  <p class="hint">Free and open. No account, no ads, no tracking. Everything stays on this device.</p>
+  <div class="btns"><button id="hClose">Let's start</button></div>
+</dialog>
+
+<!-- Settings -->
+<dialog id="dSet">
+  <h3>Settings</h3>
+  <fieldset><legend>Language</legend>
+    <label>Interface language</label><select id="sUi"></select>
+    <div class="btns" style="margin-top:8px"><button type="button" id="bLang" class="gray">🌐 Add or edit a translation…</button></div>
+  </fieldset>
+  <fieldset><legend>Eye gaze</legend>
+    <label><input type="checkbox" id="sDwellOn"> Select by dwell (look at a cell to select it)</label>
+    <label>Dwell time: <b id="sDwellV"></b> ms</label><input id="sDwell" type="range" min="300" max="4000" step="100">
+    <label>Text size: <b id="sFontV"></b> px</label><input id="sFont" type="range" min="14" max="80" step="2">
+    <label>Toolbar and sentence-bar size: <b id="sBarV"></b>×</label><input id="sBar" type="range" min="1" max="2.5" step="0.1">
+    <label><input type="checkbox" id="sAutoHome"> Go back to the first board after choosing a word</label>
+    <label>Edit PIN (optional, keeps children out of edit mode and settings)</label><input id="sPin" type="password" inputmode="numeric" autocomplete="off">
+    <label>Symbol language (ARASAAC code: en, he, es, fr, de, ar, ru…)</label><input id="sSym">
+  </fieldset>
+  <fieldset><legend>Voice</legend>
+    <label>Voice</label><select id="sVoice"></select>
+    <div class="row"><div><label>Speed</label><input id="sRate" type="range" min="0.5" max="1.6" step="0.1"></div>
+    <div><label>Pitch</label><input id="sPitch" type="range" min="0.5" max="1.8" step="0.1"></div></div>
+    <div class="btns"><button type="button" id="sTest" class="gray">Test voice</button></div>
+  </fieldset>
+  <fieldset><legend>Look</legend>
+    <label>Theme</label><select id="sTheme"></select>
+    <div class="btns" style="margin-top:8px"><button type="button" id="sStyles" class="gray">🎨 Styles…</button><button type="button" id="sLists" class="gray">📝 Word lists…</button></div>
+  </fieldset>
+  <fieldset><legend>Camera eye gaze (beta)</legend>
+    <p class="hint">Use the laptop camera as an eye tracker. It is less precise than a real eye tracker, so use big cells (the main menu works well), steady light and a steady head. The video stays on this device.</p>
+    <div class="btns" style="margin-top:0"><button type="button" id="gzSetup" class="gray">👁 Set up camera eye gaze…</button></div>
+    <label><input type="checkbox" id="gzOn"> Use camera eye gaze (select by looking)</label>
+    <label><input type="checkbox" id="gzDot"> Show where I am looking (gaze dot)</label>
+  </fieldset>
+  <fieldset><legend>Smart AI</legend>
+    <label>Provider</label>
+    <select id="aProv"><option value="anthropic">Claude (Anthropic)</option><option value="openai">ChatGPT (OpenAI)</option><option value="grok">Grok (xAI)</option><option value="gemini">Gemini (Google)</option><option value="custom">Custom (OpenAI-compatible, e.g. Ollama)</option></select>
+    <label>API key</label><input id="aKey" type="password" autocomplete="off">
+    <label>Model</label><input id="aModel">
+    <label>Base URL (custom only)</label><input id="aUrl" placeholder="http://localhost:11434/v1">
+    <label><input type="checkbox" id="aSuggest"> Suggest next words while building a sentence</label>
+    <p class="hint">The key is stored only in this browser and sent only to the provider you chose. Sentence text and board vocabulary are sent to that provider when AI features are used.</p>
+  </fieldset>
+  <fieldset><legend>Data</legend>
+    <div class="btns" style="margin-top:0"><button type="button" id="dExport" class="gray">Export all</button>
+    <button type="button" id="dImport" class="gray">Import (add)</button>
+    <button type="button" id="dImportRep" class="gray">Import (replace all)</button>
+    <button type="button" id="dMenu" class="gray">➕ Add main menu (Talk, Calls, Games, Books)</button>
+    <button type="button" id="dReset" class="red">Reset to sample boards</button></div>
+    <label><input type="checkbox" id="dKey"> Include my AI API key in the backup file (keep the file private)</label>
+    <p class="hint" id="dInfo"></p>
+    <p class="hint">To move to another device: Export all here, send the file to yourself (email, cloud drive, USB), then Import (replace all) on the other device. It restores boards, recordings, pictures, components and settings.</p>
+    <b style="font-size:13px">Previous versions (automatic safety copies)</b><div id="snapList"></div>
+    <input type="file" id="dFile" accept="application/json" hidden>
+  </fieldset>
+  <p class="hint">Pictograms: Sergio Palao, ARASAAC (arasaac.org), Government of Aragón, licence CC BY-NC-SA. Free for non-commercial use.</p>
+  <div class="btns"><button id="sClose">Done</button></div>
+</dialog>
+
+<script src="features/users.js"></script>
+<script src="features/ui.js"></script>
+<script src="features/acts.js"></script>
+<script src="features/editing.js"></script>
+<script src="features/styles.js"></script>
+<script src="features/lists.js"></script>
+<script src="features/access.js"></script>
+<script src="features/media.js"></script>
+<script src="features/apps.js"></script>
+<script src="features/pointer.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* ---------- storage ---------- */
+const idb = (() => {
+  let db;
+  const open = () => db ? Promise.resolve(db) : new Promise((res, rej) => {
+    const r = indexedDB.open('ezeyegaze', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(db = r.result); r.onerror = () => rej(r.error);
+  });
+  return {
+    async get(k) { k = IDBK(k); const d = await open(); return new Promise((res, rej) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+    async del(k) { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+    async set(k, v) { k = IDBK(k); const d = await open(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  };
+})();
+
+const DEF_SETTINGS = { dwellOn: true, dwell: 1200, font: 28, autoHome: false, voice: '', rate: 1, pitch: 1,
+  sources: ['components/registry.json'],
+  camera: { enabled: false, deviceId: '', points: 9, hold: 1.5, auto: true, degree: 2, head: true, ridge: 0.02, smooth: 55, sticky: 45, blink: 0.13, offsetX: 0, offsetY: 0, gainX: 1, gainY: 1, showDot: true, dotSize: 28, fps: 30, mirror: true },
+  pin: '', symLang: 'en', ui: 'en', barScale: 1, theme: 'default', skin: '',
+  ai: { provider: 'anthropic', key: '', model: 'claude-sonnet-5-5', url: '', suggest: false } };
+const PRESET_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4o-mini', grok: 'grok-4', gemini: 'gemini-2.5-flash', custom: '' };
+const BASE_URL = { openai: 'https://api.openai.com/v1', grok: 'https://api.x.ai/v1', gemini: 'https://generativelanguage.googleapis.com/v1beta/openai' };
+
+/* ---------- i18n ----------
+   Translations live in locales/<code>.json. The English text is the key, so a
+   translation file is just {"English text": "translated text"}. Users can also add
+   a language inside the app (⚙️ → Language), see the translations manager below. */
+let localeList = [{ code: 'en', name: 'English', dir: 'ltr', speech: 'en-US', symbols: 'en' }], STR = {}, LOC = localeList[0];
+const customLocales = () => { try { return JSON.parse(localStorage.getItem('ezeyegaze.locales') || '{}'); } catch { return {}; } };
+async function loadLocaleList() {
+  try { const r = await fetch('locales/index.json'); if (r.ok) localeList = await r.json(); } catch {}
+  Object.entries(customLocales()).forEach(([code, l]) => { if (!localeList.some(x => x.code === code)) localeList.push({ code, name: l.name, dir: l.dir || 'ltr', speech: l.speech || code, symbols: l.symbols || code, custom: true }); });
+}
+async function setLocale(code) {
+  LOC = localeList.find(l => l.code === code) || localeList[0]; STR = {};
+  if (LOC.code !== 'en') {
+    try {
+      if (LOC.custom) STR = customLocales()[LOC.code].strings || {};
+      else { const r = await fetch(`locales/${LOC.code}.json`); if (!r.ok) throw 0; STR = await r.json(); }
+    } catch { STR = {}; }
+  }
+  settings.ui = LOC.code; applyLang();
+}
+const tr = (s, v) => { let o = STR[s] ?? s; if (v) o = o.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m); return o; };
+const W = w => STR['seed:' + w] ?? w;     // words of the starter boards
+const SKIP_TR = '#grid,#words,#suggest,#title,#storeList,#boardSel,#snapList,#compTitle,#sUi,#sVoice,#cLink,#cCompName,script,style,[data-i18n-html]';
+function translateDOM() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) {
+    if (n.parentElement.closest(SKIP_TR)) continue;
+    const raw = n.nodeValue;
+    if (n._en === undefined) { const t = raw.trim(); if (!t) continue; n._en = t; }
+    n.nodeValue = raw.match(/^\s*/)[0] + tr(n._en) + raw.match(/\s*$/)[0];
+  }
+  document.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => ['placeholder', 'title', 'aria-label'].forEach(a => {
+    if (!el.hasAttribute(a)) return; el._enAttr = el._enAttr || {};
+    if (el._enAttr[a] === undefined) el._enAttr[a] = el.getAttribute(a);
+    el.setAttribute(a, tr(el._enAttr[a]));
+  }));
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { if (el._enH === undefined) el._enH = el.innerHTML.trim().replace(/\s+/g, ' '); el.innerHTML = tr(el._enH); });
+}
+function applyLang() {
+  const rtl = LOC.dir === 'rtl';
+  document.documentElement.lang = LOC.code; document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+  translateDOM(); $('#bBack').textContent = rtl ? '➡' : '⬅';
+}
+let meta = { styles: [], lists: [], recs: [] };   // things shared by all boards: cell styles, word lists, sound bank
+let boards = [], settings = structuredClone(DEF_SETTINGS), curId = null, hist = [], sentence = [], edit = false, editingCell = null;
+
+let saveT, savePending = false;
+let lastJson = null, undoStack = [], redoStack = [];
+function trackUndo() {
+  const now = JSON.stringify([boards, meta]);
+  if (lastJson !== null && now !== lastJson) { undoStack.push(lastJson); redoStack = []; let tot = undoStack.reduce((a, x) => a + x.length, 0); while (undoStack.length > 1 && (undoStack.length > 40 || tot > 6e7)) tot -= undoStack.shift().length; }
+  lastJson = now;
+}
+function undoRedo(fromStack, toStack) {
+  if (!fromStack.length) return false; toStack.push(JSON.stringify([boards, meta]));
+  const [b, m] = JSON.parse(fromStack.pop()); boards = b; meta = m; lastJson = JSON.stringify([boards, meta]);
+  if (!boards.find(x => x.id === curId)) curId = boards[0].id;
+  savePending = true; localStorage.setItem(LS('edited'), '1'); clearTimeout(saveT); saveT = setTimeout(() => flush(false), 200); render(); return true;
+}
+const undo = () => undoRedo(undoStack, redoStack), redo = () => undoRedo(redoStack, undoStack);
+function saveBoards() { trackUndo(); savePending = true; localStorage.setItem(LS('edited'), '1'); clearTimeout(saveT); saveT = setTimeout(() => flush(false), 200); }
+async function snapshotMaybe(data, force) {
+  if (!data || !data.length) return;
+  const last = +localStorage.getItem(LS('snapT')) || 0;
+  if (!force && Date.now() - last < 600000) return;
+  const arr = (await idb.get('snapshots')) || [];
+  arr.unshift({ t: Date.now(), boards: data }); await idb.set('snapshots', arr.slice(0, 5));
+  localStorage.setItem(LS('snapT'), Date.now());
+}
+async function flush(fast) {
+  if (!savePending) return; savePending = false; clearTimeout(saveT);
+  if (!fast) { try { await snapshotMaybe(await idb.get('boards'), false); } catch {} }   // keep the previous version as a safety copy
+  await idb.set('boards', boards); await idb.set('meta', meta);
+}
+addEventListener('pagehide', () => flush(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(true); });
+function saveSettings() { localStorage.setItem(LS('settings'), JSON.stringify(settings)); applySettings(); }
+
+const mkCell = (label, emoji, color, x, y, extra = {}) => ({ id: uid(), label: W(label), emoji, bg: color, fg: '#111111', x, y, w: 1, h: 1, ...extra });
+const compUrl = p => new URL('components/' + p + '/index.html', location.href).href;
+function compCell(file, name, emoji, color, x, y, config, extra = {}) {
+  return { id: uid(), label: tr(name), emoji, bg: color, fg: '#111111', x, y, w: 1, h: 1, fs: 30, comp: { url: compUrl(file), name: tr(name) }, config, ...extra };
+}
+// The first screen (main menu) and the boards it opens. Everything here is an ordinary, editable board.
+function buildMenuBoards(talk) {
+  const nb = (name, cols, rows, bg, extra = {}) => ({ id: uid(), name: W(name), cols, rows, bg, bar: false, cells: [], ...extra });
+  const calls = nb('Calls', 3, 2, '#f3fbf3'), games = nb('Games', 4, 2, '#f4f0ff'), books = nb('Books', 2, 1, '#eef6ff');
+  const menu = nb('Menu', 2, 2, '#ffffff', { menu: true });
+  calls.cells = [mkCell('Mom', '👩', '#ffd6e7', 0, 0, { url: 'tel:', fs: 40 }), mkCell('Dad', '👨', '#cfe8ff', 1, 0, { url: 'tel:', fs: 40 }), mkCell('Grandma', '👵', '#ffe9c7', 2, 0, { url: 'tel:', fs: 40 }),
+    mkCell('Video call', '📹', '#d9f2d9', 0, 1, { w: 3, url: 'https://meet.jit.si/', fs: 40 })];
+  const animals = [['🐶', 'dog'], ['🐱', 'cat'], ['🐟', 'fish'], ['🐦', 'bird'], ['🐮', 'cow'], ['🐸', 'frog'], ['🐴', 'horse'], ['🐘', 'elephant']].map(([e, n]) => ({ e, n }));
+  const colors = [['#e53935', 'red'], ['#1e88e5', 'blue'], ['#43a047', 'green'], ['#fdd835', 'yellow'], ['#fb8c00', 'orange'], ['#8e24aa', 'purple'], ['#ec407a', 'pink']].map(([c, n]) => ({ c, n }));
+  const fruit = [['🍎', 'apple'], ['🍌', 'banana'], ['🍇', 'grapes'], ['🍓', 'strawberry'], ['🍑', 'peach'], ['🍉', 'watermelon'], ['🍐', 'pear']].map(([e, n]) => ({ e, n }));
+  games.cells = [
+    compCell('balloons', 'Pop the balloons', '🎈', '#ffd6d6', 0, 0, { count: 8 }),
+    compCell('memory', 'Memory match', '🃏', '#d6e8ff', 1, 0, { pairs: animals.slice(0, 6) }),
+    compCell('findit', 'Find the animal', '🐾', '#d9f2d9', 2, 0, { mode: 'name', rounds: 6, options: 3, items: animals }),
+    compCell('findit', 'Find the colour', '🎨', '#fff3b0', 3, 0, { mode: 'name', rounds: 6, options: 3, items: colors }),
+    compCell('findit', 'Find the fruit', '🍎', '#ffe0d0', 0, 1, { mode: 'name', rounds: 6, options: 3, items: fruit }),
+    compCell('findit', 'Counting', '🔢', '#e6e0ff', 1, 1, { mode: 'count', rounds: 5, max: 5, items: [{ e: '🍎' }, { e: '⭐' }, { e: '🐟' }, { e: '🎈' }] }),
+    compCell('sparkles', 'Magic sparkles', '✨', '#2b2b4a', 2, 1, {}, { fg: '#ffffff' }),
+    compCell('piano', 'Piano', '🎹', '#f0e0ff', 3, 1, {})];
+  books.cells = [compCell('book', 'Talking book', '📖', '#d6e8ff', 0, 0, { pages: ['The little cat woke up.', 'She was hungry.', 'She drank her milk. Yum!', 'The end.'].map((t, i) => ({ text: W(t), emoji: ['🐱', '🥛', '😋', '🌙'][i] })) }, { w: 2, fs: 44 })];
+  menu.cells = [mkCell('Talk', '💬', '#ffe99a', 0, 0, { link: talk.id, fs: 52 }), mkCell('Calls', '📞', '#c9f2c7', 1, 0, { link: calls.id, fs: 52 }),
+    mkCell('Games', '🎮', '#d9d3f5', 0, 1, { link: games.id, fs: 52 }), mkCell('Books', '📖', '#bfe3ff', 1, 1, { link: books.id, fs: 52 })];
+  return { menu, calls, games, books };
+}
+function seed() {
+  const food = { id: uid(), name: W('Food'), cols: 4, rows: 2, bg: '#fff7e6', cells: [] };
+  const feel = { id: uid(), name: W('Feelings'), cols: 4, rows: 2, bg: '#eef7ff', cells: [] };
+  const talk = { id: uid(), name: W('Talk'), cols: 4, rows: 3, bg: '#ffffff', cells: [] };
+  food.cells = [mkCell('water', '💧', '#bfe3ff', 0, 0), mkCell('apple', '🍎', '#ffc9c9', 1, 0), mkCell('bread', '🍞', '#ffe2b0', 2, 0), mkCell('milk', '🥛', '#e8e8ff', 3, 0),
+    mkCell('hungry', '😋', '#ffe99a', 0, 1, { w: 2 }), mkCell('thirsty', '🥤', '#bfe3ff', 2, 1, { w: 2 })];
+  feel.cells = [mkCell('happy', '😀', '#fff3a8', 0, 0), mkCell('sad', '😢', '#bcd6ff', 1, 0), mkCell('angry', '😠', '#ffb3b3', 2, 0), mkCell('tired', '😴', '#d9d3f5', 3, 0),
+    mkCell('I love you', '❤️', '#ffc2d9', 0, 1, { w: 2, h: 1 }), mkCell('hurts', '🤕', '#ffd2b3', 2, 1, { w: 2 })];
+  talk.cells = [mkCell('I', '🙋', '#ffe99a', 0, 0), mkCell('want', '🤲', '#c9f2c7', 1, 0), mkCell('more', '➕', '#c9f2c7', 2, 0), mkCell('stop', '✋', '#ffb3b3', 3, 0),
+    mkCell('yes', '👍', '#bff0bf', 0, 1), mkCell('no', '👎', '#ffc2c2', 1, 1), mkCell('help', '🆘', '#ffd2b3', 2, 1), mkCell('play', '🎮', '#d9d3f5', 3, 1),
+    mkCell('Food', '🍽️', '#ffe2b0', 0, 2, { w: 2, link: food.id }), mkCell('Feelings', '😊', '#bfe3ff', 2, 2, { w: 2, link: feel.id })];
+  const m = buildMenuBoards(talk);
+  return [m.menu, talk, food, feel, m.calls, m.games, m.books];
+}
+
+/* ---------- helpers ---------- */
+const cur = () => boards.find(b => b.id === curId) || boards[0];
+// The toast lives in the browser's top layer (popover), so it shows above open dialogs. Re-showing it moves it to the front.
+function toast(msg, ms = 2500, vars) {
+  const t = $('#toast'); t.textContent = tr(msg, vars); if (typeof notifyToast === 'function') notifyToast(tr(msg, vars));
+  try { t.hidePopover(); } catch {} try { t.showPopover(); } catch { t.style.display = 'block'; }
+  clearTimeout(toast.t); toast.t = setTimeout(() => { try { t.hidePopover(); } catch { t.style.display = 'none'; } }, ms);
+}
+function fileToDataURL(file, maxDim) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = rej;
+    fr.onload = () => {
+      if (!maxDim) return res(fr.result);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', .85));
+      };
+      img.onerror = rej; img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+/* ---------- speech ---------- */
+let voices = [];
+function loadVoices() {
+  voices = speechSynthesis.getVoices();
+  const sel = $('#sVoice'); sel.innerHTML = ''; sel.add(new Option(tr('Default'), ''));
+  voices.forEach(v => { const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = `${v.name} (${v.lang})`; sel.appendChild(o); });
+  sel.value = settings.voice;
+}
+if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; }
+let audioEl = null;
+function stopAll() { try { speechSynthesis.cancel(); } catch {} if (audioEl) { audioEl.pause(); audioEl = null; } }
+function speak(text, fb) {
+  if (!text || !('speechSynthesis' in window)) return;
+  if (typeof applyRules === 'function') text = applyRules(text);
+  const u = new SpeechSynthesisUtterance(text);
+  u.volume = settings.speech ? settings.speech.volume : 1;
+  let v = voices.find(v => v.voiceURI === ((fb && settings.speech && settings.speech.fbVoice) || settings.voice));
+  if (/[\u0590-\u05FF]/.test(text) && !(v && v.lang.startsWith('he'))) { v = voices.find(x => x.lang.startsWith('he')); if (!v) u.lang = 'he-IL'; }   // Hebrew text: use a Hebrew voice
+  if (v) { u.voice = v; u.lang = v.lang; } else if (!/[\u0590-\u05FF]/.test(text) && LOC.speech) u.lang = LOC.speech;
+  u.rate = settings.rate; u.pitch = settings.pitch;
+  speechSynthesis.speak(u);
+}
+function playCell(c) {
+  stopAll();
+  if (c.rec) { playRecording(c.rec); return; }
+  if (c.audio) { audioEl = new Audio(c.audio); audioEl.play().catch(() => speak(c.speak || c.label)); }
+  else speak(c.speak || c.label);
+}
+
+/* ---------- rendering ---------- */
+function applySettings() {
+  document.documentElement.style.setProperty('--dwell', settings.dwell + 'ms');
+  document.documentElement.style.setProperty('--bar', settings.barScale || 1);
+  document.documentElement.style.setProperty('--lbl', settings.font + 'px');
+  document.documentElement.style.setProperty('--emoji', Math.round(settings.font * 2.2) + 'px');
+}
+function render() {
+  const b = cur(); curId = b.id; applyTheme();
+  $('#title').textContent = b.name;
+  document.body.classList.toggle('edit', edit);
+  $('#bEdit').classList.toggle('on', edit);
+  $('#bEdit').textContent = tr(edit ? '✔ Done' : '✏️ Edit');
+  const showBar = !edit && b.bar !== false;
+  $('#sentence').style.display = showBar ? 'flex' : 'none'; $('#suggest').style.display = showBar ? '' : 'none';
+  const g = $('#grid');
+  g.innerHTML = '';
+  g.style.gridTemplateColumns = b.cw && b.cw.length === b.cols ? b.cw.map(w => w + 'fr').join(' ') : `repeat(${b.cols},1fr)`;
+  g.style.gridTemplateRows = b.rh && b.rh.length === b.rows ? b.rh.map(w => w + 'fr').join(' ') : `repeat(${b.rows},1fr)`;
+  g.style.gap = g.style.padding = (b.gap ?? 8) + 'px'; g.style.setProperty('--r', (b.radius ?? 14) + 'px'); g.style.setProperty('--bw', (theme().bw ?? b.bw ?? 3) + 'px');
+  g.style.backgroundColor = (theme().board) || b.bg || '#fff';
+  g.style.backgroundImage = b.bgImage ? `url(${b.bgImage})` : 'none';
+  const occ = new Set();
+  b.cells.forEach(c0 => {
+    const c = viewCell(b, c0);
+    for (let i = 0; i < c.w; i++) for (let j = 0; j < c.h; j++) occ.add((c.x + i) + ',' + (c.y + j));
+    const el = document.createElement('button');
+    if ((c.acc === 'hidden' || c._empty) && !edit) return;
+    el.className = 'cell' + (actsOf(c).some(a => a.t === 'go' || a.t === 'comp' || a.t === 'link') && !actsOf(c).some(a => a.t === 'add') ? ' link' : '') + (c.acc ? ' acc-' + c.acc : '') + (typeof selIds !== 'undefined' && selIds.has(c.id) && edit ? ' sel' : '');
+    if (c.label) el.setAttribute('aria-label', c.label);
+    el.style.cssText = `grid-column:${c.x + 1}/span ${c.w};grid-row:${c.y + 1}/span ${c.h};--isz:${(c.isz || 100) / 100};--fit:${c.fit || 'contain'};` + cellCss(c);
+    if (c.acc !== 'touch' && c.acc !== 'off' && c.acc !== 'hidden') el.dataset.dwell = '1';
+    if (c.acc === 'off' && !edit) el.setAttribute('aria-disabled', 'true');
+    if (actsOf(c).some(a => a.t === 'rest')) el.dataset.rest = '1';
+    const m = document.createElement('div'); m.className = 'media';
+    if (c.image) { const im = document.createElement('img'); im.src = c.image; im.alt = ''; m.appendChild(im); }
+    else if (c.emoji) { const s = document.createElement('span'); s.className = 'emoji'; s.textContent = c.emoji; m.appendChild(s); }
+    if (m.firstChild) el.appendChild(m);
+    if (c.label && c.tpos !== 'hidden') { const l = document.createElement('div'); l.className = 'lbl'; l.dir = 'auto'; l.textContent = c.label; const fsz = effCell(c).fs; if (fsz) l.style.fontSize = fsz + 'px'; if (c.tpos === 'top') l.style.order = -1; el.appendChild(l); }
+    const f = document.createElement('i'); f.className = 'bar-fill'; el.appendChild(f);
+    el.onclick = e => { if (suppressClick) return; if (edit && typeof editSelect === 'function') return editSelect(c0, e); if (c._empty) return; if (typeof touchClickAllowed === 'function' && !touchClickAllowed(e)) return; activate(c, el.dataset.switchSel ? (delete el.dataset.switchSel, 'switch') : undefined); };
+    if (edit) {
+      el.onpointerdown = e => { if (e.target === rz) return; startGesture(e, c0, 'move'); };
+      var rz = document.createElement('div'); rz.className = 'rz'; rz.textContent = '◢';
+      rz.onpointerdown = e => { e.stopPropagation(); startGesture(e, c0, 'resize'); };
+      el.appendChild(rz);
+    }
+    g.appendChild(el);
+  });
+  if (edit) {
+    for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.cols; x++) if (!occ.has(x + ',' + y)) {
+      const s = document.createElement('button'); s.className = 'slot'; s.textContent = '+';
+      s.style.cssText = `grid-column:${x + 1};grid-row:${y + 1}`;
+      s.onclick = () => openCell({ id: uid(), label: '', x, y, w: 1, h: 1, bg: '#ffffff', fg: '#111111', _new: true });
+      g.appendChild(s);
+    }
+    const sel = $('#boardSel'); sel.innerHTML = '';
+    boards.forEach(bb => { const o = document.createElement('option'); o.value = bb.id; o.textContent = bb.name; sel.appendChild(o); });
+    sel.value = curId;
+  }
+  renderSentence();
+  if (typeof updateSelTools === 'function') updateSelTools();
+  if (typeof scanner !== 'undefined') scanner.refresh();
+}
+function renderSentence() { renderBar(); renderPredict(); updateWriteUi(); }
+function go(id, push = true) {
+  if (!boards.find(b => b.id === id)) return;
+  if (push && id !== curId) hist.push(curId);
+  curId = id; render();
+}
+
+/* ---------- drag & resize in edit mode ---------- */
+let suppressClick = false;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function overlapsAny(b, c, t) { return b.cells.some(o => o.id !== c.id && t.x < o.x + o.w && o.x < t.x + t.w && t.y < o.y + o.h && o.y < t.y + t.h); }
+function startGesture(e, c, mode) {
+  if (e.button > 0) return;
+  const b = cur(), g = $('#grid'), r = g.getBoundingClientRect(), pad = b.gap ?? 8, gap = b.gap ?? 8;
+  const cs = getComputedStyle(g), colsPx = cs.gridTemplateColumns.split(' ').map(parseFloat), rowsPx = cs.gridTemplateRows.split(' ').map(parseFloat);
+  const rtl = document.documentElement.dir === 'rtl';
+  const idx = (pos, tr) => { let a = pad; for (let i = 0; i < tr.length; i++) { if (pos < a + tr[i] + gap / 2 || i === tr.length - 1) return i; a += tr[i] + gap; } return 0; };
+  const at = (x, y) => ({ x: idx(rtl ? r.right - x : x - r.left, colsPx), y: idx(y - r.top, rowsPx) });
+  const o = at(e.clientX, e.clientY), sx = e.clientX, sy = e.clientY;
+  let moved = false, ghost = null, t = { x: c.x, y: c.y, w: c.w, h: c.h };
+  const mv = ev => {
+    if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return;
+    moved = true; const p = at(ev.clientX, ev.clientY);
+    if (mode === 'move') t = { ...t, x: clamp(c.x + p.x - o.x, 0, b.cols - c.w), y: clamp(c.y + p.y - o.y, 0, b.rows - c.h) };
+    else t = { ...t, w: clamp(p.x - c.x + 1, 1, b.cols - c.x), h: clamp(p.y - c.y + 1, 1, b.rows - c.y) };
+    if (!ghost) { ghost = document.createElement('div'); g.appendChild(ghost); }
+    ghost.className = 'ghost' + (overlapsAny(b, c, t) ? ' bad' : '');
+    ghost.style.cssText = `grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}`;
+  };
+  const up = () => {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up);
+    if (!moved) return;
+    suppressClick = true; setTimeout(() => suppressClick = false, 50);
+    if (overlapsAny(b, c, t)) {
+      const hit = b.cells.filter(o => o.id !== c.id && t.x < o.x + o.w && o.x < t.x + t.w && t.y < o.y + o.h && o.y < t.y + t.h);
+      if (mode === 'move' && hit.length === 1) {     // drop on another cell: swap the two, if the other cell fits where this one was
+        const o = hit[0], to = { x: c.x, y: c.y, w: o.w, h: o.h };
+        const saved = { x: c.x, y: c.y }; c.x = t.x; c.y = t.y; const free = !overlapsAny(b, o, to) && !overlapsAny(b, c, c) && to.x + to.w <= b.cols && to.y + to.h <= b.rows;
+        if (free) { Object.assign(o, { x: to.x, y: to.y }); saveBoards(); render(); toast('Swapped'); return; }
+        c.x = saved.x; c.y = saved.y;
+      }
+      toast('That spot is taken'); render(); return;
+    }
+    Object.assign(c, t); saveBoards(); render();
+  };
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+}
+
+/* ---------- free symbols (ARASAAC) ---------- */
+async function symbolIds(term) {
+  const r = await fetch(`https://api.arasaac.org/v1/pictograms/${encodeURIComponent(settings.symLang)}/search/${encodeURIComponent(term)}`);
+  if (!r.ok) return [];
+  return (await r.json()).map(x => x._id);
+}
+const symUrl = id => settings.skin ? `https://api.arasaac.org/v1/pictograms/${id}?skin=${settings.skin}&download=false&color=true` : `https://static.arasaac.org/pictograms/${id}/${id}_300.png`;
+async function symbolData(id) {
+  try { const r = await fetch(symUrl(id)); if (!r.ok) throw 0; return await blobToDataURL(await r.blob()); }
+  catch { return symUrl(id); }   // fall back to the hosted URL if the browser blocks the download
+}
+$('#cSym').onclick = async () => {
+  const term = ($('#cLabel').value || $('#cSpeak').value).trim(), box = $('#symRes');
+  if (!term) return toast('Type the label first');
+  box.textContent = tr('Searching…');
+  try {
+    const ids = (await symbolIds(term)).slice(0, 12); box.textContent = ids.length ? '' : tr('No symbols found. Try another word or change the symbol language in Settings.');
+    ids.forEach(id => { const im = document.createElement('img'); im.src = symUrl(id); im.onclick = async () => { tmpCell.image = await symbolData(id); box.textContent = tr('✔ Symbol selected. Press Save.'); }; box.appendChild(im); });
+  } catch (e) { box.textContent = tr('Search failed: {msg}', { msg: e.message }); }
+};
+async function autoSymbols(b) {
+  const todo = b.cells.filter(c => !c.image && !c.comp && (c.label || c.speak));
+  let done = 0;
+  for (let i = 0; i < todo.length; i += 4) await Promise.all(todo.slice(i, i + 4).map(async c => {
+    try { const ids = await symbolIds(c.speak || c.label); if (ids[0]) { c.image = await symbolData(ids[0]); done++; } } catch {}
+  }));
+  return done;
+}
+$('#bAutoSym').onclick = async () => {
+  toast('Finding symbols…', 60000);
+  const n = await autoSymbols(cur()); saveBoards(); render(); toast('Added {n} symbols', 2500, { n });
+};
+$('#bHelp').onclick = () => $('#dHelp').showModal();
+$('#hClose').onclick = () => $('#dHelp').close();
+
+/* ---------- phone calls, messages and links ---------- */
+function openLink(c) {
+  const url = (c.url || '').trim();
+  if (!url || /^(tel|sms):\s*$/i.test(url)) { speak(c.label); toast('Add the phone number: Edit → tap this cell → “Open a phone call, message or website”', 6000); return; }
+  if (!/^(tel:|sms:|mailto:|https?:\/\/|whatsapp:)/i.test(url)) { toast('The link must start with tel:, sms:, mailto:, https:// or whatsapp:', 4000); return; }   // never run anything else, even from imported boards
+  const go = () => { if (/^https?:/i.test(url)) window.open(url, '_blank', 'noopener'); else location.href = url; };
+  if (c.ask === false) return go();
+  const kind = /^tel:/i.test(url) ? 'Call {name}?' : /^(sms|mailto):/i.test(url) ? 'Message {name}?' : 'Open {name}?';
+  const q = tr(kind, { name: c.label || '' });
+  $('#oQ').textContent = q; $('#dOpen').showModal(); speak(q);
+  const yes = $('#oYes'); yes.style.pointerEvents = 'none'; setTimeout(() => yes.style.pointerEvents = '', 900);   // a resting gaze must not confirm by accident
+  yes.onclick = () => { $('#dOpen').close(); go(); };
+  $('#oNo').onclick = () => $('#dOpen').close();
+
+}
+
+/* ---------- activation ---------- */
+let viaDwell = false, restOn = false, lastAct = { id: null, t: 0 };
+// via: 'touch' (finger, mouse), 'dwell' (look-to-select, camera gaze), 'switch'. Cells can be limited to touch/mouse, switched off or hidden.
+function activate(c, via) {
+  if (edit) return editClick(c);
+  via = via || (viaDwell ? 'dwell' : 'touch');
+  if (c.acc === 'off' || c.acc === 'hidden') return;
+  if (c.acc === 'touch' && via !== 'touch') return;
+  if (restOn && !actsOf(c).some(a => a.t === 'rest')) return;
+  const now = Date.now(), gap = (settings.acc && settings.acc.repeatMs) || 0;
+  if (lastAct.id === c.id && now - lastAct.t < gap) return; lastAct = { id: c.id, t: now };
+  if (typeof feedbackSelect === 'function') feedbackSelect(c);
+  const acts = actsOf(c); runActs(c, acts);
+  if (settings.autoHome && acts.some(a => a.t === 'add')) { const k = boards[0].menu ? 1 : 0; if (hist.length > k) { const target = hist[k]; hist = hist.slice(0, k); go(target, false); } }   // back to the first talk board
+}
+function editClick(c) { if (typeof editSelect === 'function') return editSelect(c); openCell(c); }
+$('#bHome').onclick = () => { hist = []; go(homeBoard().id, false); };
+$('#bBack').onclick = () => { const p = hist.pop(); if (p) go(p, false); };
+$('#bSpeak').onclick = () => { stopAll(); speak(sentence.join(' ')); };
+$('#bDel').onclick = () => { sentence.pop(); renderSentence(); suggestSoon(); };
+$('#bClear').onclick = () => { sentence = []; renderSentence(); suggestSoon(); };
+const pinOk = () => !settings.pin || prompt(tr('PIN')) === settings.pin;
+$('#bEdit').onclick = () => { if (!edit && !pinOk()) return; edit = !edit; stopDwell(); render(); };
+$('#bSettings').onclick = () => { if (pinOk()) openSettings(); };
+
+/* ---------- dwell (eye-gaze pointer emulation) ---------- */
+let dwellEl = null, dwellTimer = null, gazeEventNow = false;
+function stopDwell() { if (dwellEl) { dwellEl.classList.remove('dwelling'); const f = dwellEl.querySelector('.bar-fill'); if (f) f.style.display = ''; dwellEl = null; } clearTimeout(dwellTimer); }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest('[data-dwell]');
+  if (!el || el === dwellEl || !settings.dwellOn || edit) return;
+  if (restOn && !el.matches('#bRest,[data-rest]')) return;       // resting: only the Rest button listens
+  if (typeof feedbackHighlight === 'function') feedbackHighlight(el);
+  if (gazeEventNow && settings.camera.select !== 'dwell') { stopDwell(); dwellEl = el; el.classList.add('dwelling'); el.querySelector('.bar-fill') && (el.querySelector('.bar-fill').style.display = 'none'); return; }   // blink / switch select: only highlight
+  stopDwell();
+  dwellEl = el;
+  void el.offsetWidth;
+  el.classList.add('dwelling');
+  dwellTimer = setTimeout(() => {
+    const t = dwellEl; stopDwell();
+    if (t && t.isConnected) { viaDwell = true; try { t.click(); } finally { viaDwell = false; } t._cool = true; if (gazeLast) gazeCool = { x: gazeLast.x, y: gazeLast.y }; }
+  }, settings.dwell);
+});
+document.addEventListener('pointerout', e => {
+  const el = e.target.closest('[data-dwell]');
+  if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) { if (el === dwellEl) stopDwell(); }
+});
+// After a cell is chosen the grid may re-render; make sure a stale timer never lingers
+document.addEventListener('visibilitychange', stopDwell);
+
+/* ---------- cell editor ---------- */
+let rec = null, recChunks = [], tmpCell = null;
+function fillLinkSelect(sel, selected, exclude) {
+  sel.innerHTML = ''; sel.add(new Option(tr('— none —'), ''));
+  boards.filter(b => b.id !== exclude).forEach(b => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name; sel.appendChild(o); });
+  sel.value = selected || '';
+}
+function openCell(c) {
+  editingCell = c; tmpCell = { ...c };
+  $('#cLabel').value = c.label || ''; $('#cSpeak').value = c.speak || '';
+  $('#cW').value = c.w; $('#cH').value = c.h; $('#cX').value = c.x + 1; $('#cY').value = c.y + 1;
+  $('#cBg').value = c.bg || '#ffffff'; $('#cFg').value = c.fg || '#111111'; $('#cEmoji').value = c.emoji || '';
+  $('#cBcOn').checked = !!c.bc; $('#cBc').value = c.bc || '#555555';
+  $('#cShape').replaceChildren(...SHAPES().map(([v, t]) => h('option', { value: v }, t))); $('#cShape').value = c.shape || '';
+  $('#cFf').replaceChildren(...FONTS().map(([v, t]) => h('option', { value: v }, t))); $('#cFf').value = c.ff || '';
+  $('#cStyle').replaceChildren(h('option', { value: '' }, tr('— none —')), ...(meta.styles || []).map(st => h('option', { value: st.id }, st.name))); $('#cStyle').value = c.style || '';
+  $('#cWl').replaceChildren(h('option', { value: '' }, tr('— none —')), ...(meta.lists || []).map(l => h('option', { value: l.id }, l.name)), h('option', { value: '@new' }, '➕ ' + tr('New list…'))); $('#cWl').value = c.wl || '';
+  $('#cFs').value = c.fs || 0; $('#cTpos').value = c.tpos || 'bottom'; $('#cIsz').value = c.isz || 100; $('#cFit').value = c.fit || 'contain';
+  $('#cUrl').value = c.url || ''; $('#cAsk').checked = c.ask !== false;
+  $('#cImg').value = ''; $('#cRecState').textContent = tmpCell.audio ? tr('Recording saved') : '';
+  fillLinkSelect($('#cLink'), c.link, curId); fillRecBank(c);
+  tmpCell.acts = Array.isArray(c.acts) ? structuredClone(c.acts) : undefined; showActs();
+  $('#cCompBox').hidden = !c.comp;
+  if (c.comp) { $('#cCompName').textContent = c.comp.name + ' (' + c.comp.url + ')'; $('#cConfig').value = JSON.stringify(c.config || {}, null, 2); }
+  $('#cDelete').style.display = c._new ? 'none' : '';
+  $('#dCell').showModal();
+}
+function showActs() {
+  const on = Array.isArray(tmpCell.acts); $('#cQuick').hidden = on; $('#cActsBox').hidden = !on; $('#cActsBox').replaceChildren();
+  if (on) $('#cActsBox').append(buildActsEditor(tmpCell), h('button', { type: 'button', class: 'mini gray', style: 'margin-top:6px', onclick: () => { delete tmpCell.acts; showActs(); } }, tr('↩ Back to the simple settings')));
+}
+$('#cActsOn').onclick = () => {
+  const q = { ...tmpCell, url: $('#cUrl').value.trim() || undefined, ask: $('#cAsk').checked ? undefined : false, link: $('#cLink').value || undefined };
+  tmpCell.acts = structuredClone(actsOf(q)); showActs();
+};
+const readLook = () => ({ bg: $('#cBg').value, fg: $('#cFg').value, bc: $('#cBcOn').checked ? $('#cBc').value : undefined, fs: +$('#cFs').value || undefined, shape: $('#cShape').value || undefined, ff: $('#cFf').value || undefined });
+$('#cStyleNew').onclick = async () => { const n = await askText(tr('Name of the new style'), tr('My style')); if (n == null) return; const st = { id: uid(), name: n.trim() || tr('Style'), ...readLook() }; (meta.styles = meta.styles || []).push(st); $('#cStyle').append(h('option', { value: st.id }, st.name)); $('#cStyle').value = st.id; toast('Style created. Press Save.'); };
+$('#cStyleUpd').onclick = () => { const st = (meta.styles || []).find(x => x.id === $('#cStyle').value); if (!st) return toast('Choose a style first'); Object.assign(st, readLook()); toast('Style updated: every cell with this style changes'); saveBoards(); render(); };
+$('#cWl').onchange = async () => { if ($('#cWl').value !== '@new') return; const n = await askText(tr('Name of the new list'), tr('My words')); if (n == null) { $('#cWl').value = tmpCell.wl || ''; return; } const l = { id: uid(), name: n.trim() || tr('My words'), words: [] }; (meta.lists = meta.lists || []).push(l); $('#cWl').append(h('option', { value: l.id }, l.name)); $('#cWl').value = l.id; openLists(l.id); };
+$('#cImg').onchange = async e => { const f = e.target.files[0]; if (f) tmpCell.image = await fileToDataURL(f, 480); };
+$('#cImgClear').onclick = () => { delete tmpCell.image; $('#cImg').value = ''; };
+$('#cRec').onclick = async () => {
+  const btn = $('#cRec');
+  if (rec) { rec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream); recChunks = [];
+    rec.ondataavailable = e => recChunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      tmpCell.audio = await blobToDataURL(new Blob(recChunks, { type: rec.mimeType }));
+      rec = null; btn.textContent = tr('⏺ Record'); $('#cRecState').textContent = tr('Recording saved');
+    };
+    rec.start(); btn.textContent = tr('⏹ Stop'); $('#cRecState').textContent = tr('Recording…');
+  } catch (err) { toast('Microphone unavailable: {msg}', 2500, { msg: err.message }); }
+};
+$('#cPlay').onclick = () => { stopAll(); if (tmpCell.audio) { audioEl = new Audio(tmpCell.audio); audioEl.play(); } else speak($('#cSpeak').value || $('#cLabel').value); };
+$('#cRecClear').onclick = () => { delete tmpCell.audio; $('#cRecState').textContent = ''; };
+$('#cCompClear').onclick = () => { delete tmpCell.comp; delete tmpCell.config; $('#cCompBox').hidden = true; };
+$('#cCancel').onclick = () => { if (rec) rec.stop(); $('#dCell').close(); };
+$('#cDelete').onclick = () => {
+  const b = cur(); b.cells = b.cells.filter(c => c.id !== editingCell.id);
+  saveBoards(); $('#dCell').close(); render();
+};
+$('#cSave').onclick = () => {
+  if (rec) { toast('Stop the recording first'); return; }
+  const b = cur();
+  const c = tmpCell; delete c._new;
+  c.label = $('#cLabel').value.trim(); c.speak = $('#cSpeak').value.trim();
+  c.w = Math.max(1, +$('#cW').value || 1); c.h = Math.max(1, +$('#cH').value || 1);
+  c.x = Math.max(0, (+$('#cX').value || 1) - 1); c.y = Math.max(0, (+$('#cY').value || 1) - 1);
+  c.bg = $('#cBg').value; c.fg = $('#cFg').value; c.emoji = $('#cEmoji').value.trim();
+  c.bc = $('#cBcOn').checked ? $('#cBc').value : undefined; c.shape = $('#cShape').value || undefined; c.ff = $('#cFf').value || undefined; c.style = $('#cStyle').value || undefined; c.wl = $('#cWl').value || undefined;
+  c.fs = Math.max(0, +$('#cFs').value || 0) || undefined; c.tpos = $('#cTpos').value === 'bottom' ? undefined : $('#cTpos').value;
+  c.isz = Math.min(100, Math.max(20, +$('#cIsz').value || 100)); if (c.isz === 100) delete c.isz; c.fit = $('#cFit').value === 'contain' ? undefined : $('#cFit').value;
+  let u = $('#cUrl').value.trim(); if (/^[+\d][\d\s()-]{3,}$/.test(u)) u = 'tel:' + u.replace(/[\s()-]/g, '');
+  if (u && !/^(tel:|sms:|mailto:|https?:\/\/|whatsapp:)/i.test(u)) return toast('The link must start with tel:, sms:, mailto:, https:// or whatsapp:', 4000);
+  if (Array.isArray(tmpCell.acts)) {
+    for (const a of tmpCell.acts) { if (a.t === 'link') { let x = (a.url || '').trim(); if (/^[+\d][\d\s()-]{3,}$/.test(x)) x = 'tel:' + x.replace(/[\s()-]/g, ''); if (!/^(tel:|sms:|mailto:|https?:\/\/|whatsapp:)/i.test(x)) return toast('The link must start with tel:, sms:, mailto:, https:// or whatsapp:', 4000); a.url = x; } if (a.t === 'go' && !a.to) return toast('Choose a board for the jump action'); }
+    c.acts = tmpCell.acts; delete c.url; delete c.ask; delete c.link;
+  } else { delete c.acts; c.url = u || undefined; c.ask = $('#cAsk').checked ? undefined : false; c.link = $('#cLink').value || undefined; }
+  if (c.comp) { try { c.config = JSON.parse($('#cConfig').value || '{}'); } catch (e) { return toast('Component settings are not valid JSON'); } }
+  if (c.x + c.w > b.cols || c.y + c.h > b.rows) return toast('Does not fit: the board is {cols}×{rows}. Make the board bigger in Board settings.', 4000, { cols: b.cols, rows: b.rows });
+  const hit = b.cells.some(o => o.id !== c.id && c.x < o.x + o.w && o.x < c.x + c.w && c.y < o.y + o.h && o.y < c.y + c.h);
+  if (hit) return toast('That area overlaps another cell.');
+  const i = b.cells.findIndex(o => o.id === c.id);
+  if (i >= 0) b.cells[i] = c; else b.cells.push(c);
+  saveBoards(); $('#dCell').close(); render();
+};
+
+/* ---------- board settings ---------- */
+let tmpBoardImg;
+$('#boardSel').onchange = e => { hist = []; go(e.target.value, false); };
+$('#bNewBoard').onclick = () => {
+  const b = { id: uid(), name: tr('New board'), cols: 4, rows: 3, bg: '#ffffff', cells: [] };
+  boards.push(b); saveBoards(); go(b.id); $('#bBoardSet').click();
+};
+$('#bBoardSet').onclick = () => {
+  const b = cur(); tmpBoardImg = b.bgImage;
+  $('#bGap').value = b.gap ?? 8; $('#bRad').value = b.radius ?? 14; $('#bBw').value = b.bw ?? 3; $('#bBar').checked = b.bar !== false;
+  $('#bName').value = b.name; $('#bCols').value = b.cols; $('#bRows').value = b.rows; $('#bBg').value = b.bg || '#ffffff'; $('#bImg').value = '';
+  $('#bbDelete').style.display = boards.length > 1 ? '' : 'none';
+  $('#dBoard').showModal();
+};
+$('#bImg').onchange = async e => { const f = e.target.files[0]; if (f) tmpBoardImg = await fileToDataURL(f, 1400); };
+$('#bImgClear').onclick = () => { tmpBoardImg = undefined; $('#bImg').value = ''; };
+$('#bbCancel').onclick = () => $('#dBoard').close();
+$('#bbSave').onclick = () => {
+  const b = cur();
+  const cols = Math.min(20, Math.max(1, +$('#bCols').value || 1)), rows = Math.min(20, Math.max(1, +$('#bRows').value || 1));
+  if (b.cells.some(c => c.x + c.w > cols || c.y + c.h > rows)) return toast('Some cells would fall outside. Move or delete them first.', 4000);
+  b.gap = Math.max(0, +$('#bGap').value || 0); b.radius = Math.max(0, +$('#bRad').value || 0); b.bw = Math.max(0, +$('#bBw').value || 0); b.bar = $('#bBar').checked;
+  b.name = $('#bName').value.trim() || tr('Board'); b.cols = cols; b.rows = rows; b.bg = $('#bBg').value; b.bgImage = tmpBoardImg;
+  saveBoards(); $('#dBoard').close(); render();
+};
+$('#bbDelete').onclick = () => {
+  if (!confirm(tr('Delete this board?'))) return;
+  const id = curId;
+  boards = boards.filter(b => b.id !== id);
+  boards.forEach(b => b.cells.forEach(c => remapLinks(c, l => l === id ? null : l)));
+  hist = hist.filter(h => h !== id); curId = boards[0].id;
+  saveBoards(); $('#dBoard').close(); render();
+};
+
+/* ---------- AI ---------- */
+async function askAI(prompt, system, maxTokens = 1500) {
+  const a = settings.ai;
+  if (!a.key && a.provider !== 'custom') throw new Error('Add an API key in Settings → Smart AI');
+  if (a.provider === 'anthropic') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': a.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: a.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] })
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+    return j.content.map(p => p.text || '').join('');
+  }
+  const base = (a.provider === 'custom' ? a.url : BASE_URL[a.provider] || '').replace(/\/$/, '');
+  if (!base) throw new Error('Set a base URL in Settings');
+  const r = await fetch(base + '/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(a.key ? { authorization: 'Bearer ' + a.key } : {}) },
+    body: JSON.stringify({ model: a.model, max_tokens: maxTokens, messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] })
+  });
+  const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || r.status);
+  return j.choices[0].message.content;
+}
+const extractJSON = (t, open, close) => { const i = t.indexOf(open), k = t.lastIndexOf(close); if (i < 0 || k < i) throw new Error('AI returned no JSON'); return JSON.parse(t.slice(i, k + 1)); };
+
+let sugT, sugSeq = 0;
+function suggestSoon() {
+  clearTimeout(sugT);
+  const box = $('#suggest');
+  if (sentenceOpen || !settings.ai.suggest || edit) { renderPredict(); return; }
+  sugT = setTimeout(async () => {
+    const seq = ++sugSeq;
+    try {
+      const vocab = [...new Set(boards.flatMap(b => b.cells.filter(c => !c.link).map(c => c.speak || c.label)))].slice(0, 150);
+      const out = await askAI(
+        `Sentence so far: ${JSON.stringify(sentence.join(' '))}\nAvailable words: ${JSON.stringify(vocab)}`,
+        'You help a child who communicates with eye gaze (AAC). Suggest the 6 most likely next words or short phrases, preferring words from the available list and keeping the same language as the sentence. Reply with ONLY a JSON array of strings.', 300);
+      if (seq !== sugSeq) return;
+      const list = extractJSON(out, '[', ']').slice(0, 6);
+      box.innerHTML = '';
+      list.forEach(w => {
+        const b = document.createElement('button'); b.dataset.dwell = '1'; b.dir = 'auto'; b.textContent = w;
+        const f = document.createElement('i'); f.className = 'bar-fill'; b.appendChild(f);
+        b.onclick = () => { sentence.push(w); speak(w); renderSentence(); suggestSoon(); };
+        box.appendChild(b);
+      });
+    } catch (e) { if (seq === sugSeq) { box.innerHTML = ''; toast('AI: {msg}', 4000, { msg: e.message }); } }
+  }, 500);
+}
+
+$('#bAIBoard').onclick = () => { $('#aiState').textContent = ''; $('#dAIBoard').showModal(); };
+$('#aiCancel').onclick = () => $('#dAIBoard').close();
+$('#aiGo').onclick = async () => {
+  const src = cur(), prompt = $('#aiPrompt').value.trim(), n = Math.min(40, Math.max(2, +$('#aiCount').value || 12));
+  if (!prompt) return;
+  $('#aiState').textContent = tr('Thinking…');
+  try {
+    const out = await askAI(`Board request: ${prompt}\nNumber of cells: ${n}\nWrite the labels in this language: ${LOC.name} (${LOC.code})`,
+      'You design AAC (eye-gaze communication) boards for children. Reply with ONLY JSON: {"name":string,"cells":[{"label":string,"emoji":string,"color":"#rrggbb pastel background"}]}. Short labels, one clear emoji each, in the language of the request.', 2500);
+    const j = extractJSON(out, '{', '}');
+    const cells = (j.cells || []).slice(0, n);
+    const cols = Math.ceil(Math.sqrt(cells.length * 1.5)), rows = Math.ceil(cells.length / cols);
+    const nb = { id: uid(), name: j.name || prompt.slice(0, 30), cols, rows, bg: '#ffffff', cells: cells.map((c, i) => ({
+      id: uid(), label: String(c.label || ''), emoji: c.emoji || '', bg: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : '#ffffff', fg: '#111111', x: i % cols, y: Math.floor(i / cols), w: 1, h: 1 })) };
+    boards.push(nb);
+    if ($('#aiSym').checked) { $('#aiState').textContent = tr('Finding symbols…'); await autoSymbols(nb); }
+    // add a folder button on the board you were on, if it has a free slot
+    const slot = freeSlot(src), placed = !!slot;
+    if (slot) src.cells.push({ id: uid(), label: nb.name, emoji: '📂', bg: '#e6edf9', fg: '#111111', ...slot, w: 1, h: 1, link: nb.id });
+    saveBoards(); $('#dAIBoard').close(); go(nb.id);
+    toast(placed ? tr('Board created and linked from the board you were on') : tr('Board created. The previous board is full, so add a link button to it manually'), 4000);
+  } catch (e) { $('#aiState').textContent = tr('Error: {msg}', { msg: e.message }); }
+};
+
+/* ---------- settings dialog ---------- */
+function fillLangSelect() { const sel = $('#sUi'); sel.innerHTML = ''; localeList.forEach(l => sel.add(new Option(l.name, l.code))); sel.value = settings.ui; }
+function openSettings() {
+  fillLangSelect(); $('#sBar').value = settings.barScale || 1; $('#sBarV').textContent = settings.barScale || 1;
+  $('#sDwellOn').checked = settings.dwellOn; $('#sDwell').value = settings.dwell; $('#sDwellV').textContent = settings.dwell;
+  $('#sFont').value = settings.font; $('#sFontV').textContent = settings.font; $('#sAutoHome').checked = settings.autoHome;
+  $('#gzOn').checked = !!settings.camera.enabled; $('#gzDot').checked = !!settings.camera.showDot;
+  $('#sTheme').replaceChildren(...Object.entries(THEME_NAMES()).map(([k, v]) => h('option', { value: k }, v))); $('#sTheme').value = settings.theme || 'default';
+  $('#sUi').value = settings.ui; $('#sPin').value = settings.pin; $('#sSym').value = settings.symLang;
+  $('#sRate').value = settings.rate; $('#sPitch').value = settings.pitch; $('#sVoice').value = settings.voice;
+  const a = settings.ai; $('#aProv').value = a.provider; $('#aKey').value = a.key; $('#aModel').value = a.model; $('#aUrl').value = a.url; $('#aSuggest').checked = a.suggest;
+  $('#dSet').showModal(); renderDataInfo();
+}
+function readSettings() {
+  settings.dwellOn = $('#sDwellOn').checked; settings.dwell = +$('#sDwell').value; settings.font = +$('#sFont').value; settings.autoHome = $('#sAutoHome').checked;
+  settings.pin = $('#sPin').value; if ($('#sSym').value.trim()) settings.symLang = $('#sSym').value.trim();
+  settings.barScale = +$('#sBar').value || 1;
+  settings.rate = +$('#sRate').value; settings.pitch = +$('#sPitch').value; settings.voice = $('#sVoice').value;
+  settings.ai = { provider: $('#aProv').value, key: $('#aKey').value.trim(), model: $('#aModel').value.trim(), url: $('#aUrl').value.trim(), suggest: $('#aSuggest').checked };
+  saveSettings();
+}
+['sBar', 'sPin', 'sSym', 'sDwellOn', 'sDwell', 'sFont', 'sAutoHome', 'sRate', 'sPitch', 'sVoice', 'aKey', 'aModel', 'aUrl', 'aSuggest'].forEach(id => $('#' + id).addEventListener('input', () => {
+  $('#sDwellV').textContent = $('#sDwell').value; $('#sFontV').textContent = $('#sFont').value; $('#sBarV').textContent = $('#sBar').value; readSettings();
+}));
+$('#sTheme').onchange = () => { settings.theme = $('#sTheme').value; saveSettings(); render(); };
+$('#sStyles').onclick = () => { $('#dSet').close(); openStyles(); };
+$('#sLists').onclick = () => { $('#dSet').close(); openLists(); };
+$('#sUi').onchange = async () => {
+  const prevSym = LOC.symbols; await setLocale($('#sUi').value);
+  if (settings.symLang === prevSym) settings.symLang = LOC.symbols || LOC.code;
+  $('#sSym').value = settings.symLang; saveSettings(); loadVoices(); render(); renderDataInfo();
+};
+$('#dMenu').onclick = async () => {
+  if (boards.some(b => b.menu)) return toast('The main menu already exists');
+  await snapshotMaybe(structuredClone(boards), true);
+  const m = buildMenuBoards(boards[0]);
+  boards = [m.menu, ...boards, m.calls, m.games, m.books]; hist = []; curId = m.menu.id; saveBoards(); $('#dSet').close(); render();
+};
+$('#aProv').onchange = () => { $('#aModel').value = PRESET_MODEL[$('#aProv').value]; readSettings(); };
+$('#sTest').onclick = () => { stopAll(); speak('Hello, this is my voice'); };
+$('#sClose').onclick = () => { $('#dSet').close(); suggestSoon(); };
+/* ---------- export / import ---------- */
+async function exportData(list, filename, full) {
+  const cache = (await idb.get('components')) || {}, comps = {};
+  list.forEach(b => b.cells.forEach(c => { if (c.comp && cache[c.comp.url]) comps[c.comp.url] = cache[c.comp.url]; }));
+  const out = { format: 'ezeyegaze', version: 4, exportedAt: new Date().toISOString(), boards: list, components: comps, meta };
+  if (full) { out.settings = structuredClone(settings); if (!$('#dKey').checked) out.settings.ai.key = ''; out.settings.pin = out.settings.pin; }
+  const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  if (full) { localStorage.setItem(LS('lastBackup'), Date.now()); localStorage.removeItem(LS('edited')); renderDataInfo(); }
+}
+function reachable(id) {
+  const seen = new Set(), q = [id];
+  while (q.length) { const x = q.pop(); if (seen.has(x)) continue; const b = boards.find(b => b.id === x); if (!b) continue; seen.add(x); b.cells.forEach(c => cellLinks(c).forEach(l => q.push(l))); }
+  return boards.filter(b => seen.has(b.id));
+}
+async function importData(j, replace) {
+  if (!Array.isArray(j.boards) || !j.boards.length) throw new Error('No boards in file');
+  const cache = (await idb.get('components')) || {};
+  Object.assign(cache, j.components || {}); await idb.set('components', cache);
+  let incoming = structuredClone(j.boards);
+  if (j.meta) {        // styles, word lists and sounds travel with the boards; when adding, only add the ones that are new
+    const have = k => new Set((meta[k] || []).map(x => x.id));
+    if (replace) meta = { styles: [], lists: [], recs: [], ...structuredClone(j.meta) };
+    else ['styles', 'lists', 'recs'].forEach(k => { const h = have(k); (j.meta[k] || []).forEach(x => { if (!h.has(x.id)) (meta[k] = meta[k] || []).push(structuredClone(x)); }); });
+  }
+  if (!replace) {
+    const map = new Map(incoming.map(b => [b.id, uid()]));
+    incoming.forEach(b => { b.id = map.get(b.id); b.cells.forEach(c => { c.id = uid(); remapLinks(c, l => map.get(l) || null); }); });
+    boards = boards.concat(incoming);
+  } else boards = incoming;
+  if (replace && j.settings) {
+    const keep = settings.ai.key;
+    settings = { ...structuredClone(DEF_SETTINGS), ...j.settings, ai: { ...DEF_SETTINGS.ai, ...(j.settings.ai || {}) }, camera: { ...DEF_SETTINGS.camera, ...(j.settings.camera || {}), enabled: false } };
+    ensureAccSettings();
+    if (!settings.ai.key) settings.ai.key = keep;
+    await setLocale(settings.ui); saveSettings(); loadVoices();
+  }
+  await snapshotMaybe(structuredClone(boards.slice(0, boards.length - (replace ? 0 : incoming.length))), true).catch(() => {});
+  hist = []; curId = incoming[0].id; saveBoards(); render();
+}
+async function renderDataInfo() {
+  const lb = +localStorage.getItem(LS('lastBackup'));
+  let st = '';
+  try { const p = await navigator.storage.persisted(), e = await navigator.storage.estimate(); st = tr(p ? '🔒 Storage protected from automatic clean-up.' : 'Storage not marked persistent by this browser.') + ' ' + tr('Using') + ' ' + (e.usage / 1048576).toFixed(1) + ' MB. '; } catch {}
+  $('#dInfo').textContent = st + (lb ? tr('Last backup:') + ' ' + new Date(lb).toLocaleString() : tr('No backup file exported yet.'));
+  const arr = (await idb.get('snapshots')) || [], box = $('#snapList'); box.innerHTML = '';
+  if (!arr.length) box.innerHTML = '<span class="hint">—</span>';
+  arr.forEach(sn => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mini gray'; b.style.margin = '3px 4px 0 0';
+    b.textContent = new Date(sn.t).toLocaleString() + ' (' + sn.boards.length + ')';
+    b.onclick = async () => {
+      if (!confirm(tr('Restore this version?'))) return;
+      await snapshotMaybe(structuredClone(boards), true);
+      boards = structuredClone(sn.boards); hist = []; curId = boards[0].id; saveBoards(); $('#dSet').close(); render(); toast('Restored');
+    };
+    box.appendChild(b);
+  });
+}
+let importReplace = false;
+$('#dExport').onclick = () => exportData(boards, 'ezeyegaze-all-' + new Date().toISOString().slice(0, 10) + '.json', true);
+$('#bExpBoard').onclick = () => exportData(reachable(curId), 'ezeyegaze-' + cur().name.replace(/\W+/g, '_') + '.json');
+$('#dImport').onclick = () => { importReplace = false; $('#dFile').click(); };
+$('#dImportRep').onclick = () => { if (confirm(tr('This replaces ALL current boards. Continue?'))) { importReplace = true; $('#dFile').click(); } };
+$('#dFile').onchange = async e => {
+  try {
+    await importData(JSON.parse(await e.target.files[0].text()), importReplace);
+    $('#dSet').close(); toast(importReplace ? tr('Imported (replaced)') : tr('Imported (added)'));
+  } catch (err) { toast('Import failed: {msg}', 2500, { msg: err.message }); }
+  e.target.value = '';
+};
+$('#dReset').onclick = () => { if (!confirm(tr('Replace all boards with the sample boards?'))) return; boards = seed(); hist = []; curId = boards[0].id; saveBoards(); $('#dSet').close(); render(); };
+
+/* ---------- components (sandboxed iframes) ---------- */
+// This function's source is injected into every component page (the "Ez" SDK).
+function sdkFn() {
+  const post = (type, data) => parent.postMessage(Object.assign({ ezeye: 1, type }, data), '*');
+  const opts = { dwell: 1200, dwellOn: true }, cbs = []; let ready = false;
+  window.Ez = {
+    config: {}, name: '',
+    ready(cb) { ready ? cb(window.Ez) : cbs.push(cb); },
+    speak: t => post('speak', { text: String(t) }),
+    addWord: t => post('addWord', { text: String(t) }),
+    saveConfig(c) { window.Ez.config = c; post('saveConfig', { config: c }); },
+    close: () => post('close'),
+    tone: (f, d, wave, vol) => post('tone', { f, d, wave, vol }),   // (not named “type”: that would overwrite the message type)   // sounds are played by the host (iframes cannot start audio on their own)
+    pop: () => post('pop'),
+    strings: {},
+    t(s, v) { let o = (window.Ez.strings && window.Ez.strings[s]) ?? s; if (v) o = o.replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m); return o; },
+    w(word) { return (window.Ez.strings && window.Ez.strings['seed:' + word]) ?? word; },   // translate an everyday word (dog, red…)
+    // Game shell: a start screen (the game is visible behind it) and an end screen. Both have big gaze buttons.
+    start(o) { showShell({ icon: o.icon, title: o.title || window.Ez.name, text: o.text || '', buttons: [{ label: '▶ ' + window.Ez.t('Start'), cls: 'go', run: () => o.play && o.play() }, { label: '✖ ' + window.Ez.t('Exit'), cls: 'no', run: () => window.Ez.close() }] }); },
+    end(o = {}) {
+      const msg = o.message || window.Ez.t('Well done!'); window.Ez.speak(msg);
+      showShell({ icon: o.stars ? '⭐'.repeat(Math.min(5, o.stars)) : '🎉', title: msg, text: o.text || '', buttons: [{ label: '🔁 ' + window.Ez.t('Play again'), cls: 'go', run: () => o.again && o.again() }, { label: '✖ ' + window.Ez.t('Exit'), cls: 'no', run: () => window.Ez.close() }] });
+    }
+  };
+  function showShell(o) {
+    let sh = document.getElementById('ez-shell');
+    if (!sh) { sh = document.createElement('div'); sh.id = 'ez-shell'; document.body.appendChild(sh); }
+    sh.innerHTML = '';
+    const card = document.createElement('div'); card.className = 'ez-card';
+    const mk = (c, t) => { const d = document.createElement('div'); d.className = c; d.textContent = t; return d; };
+    const row = document.createElement('div'); row.className = 'ez-row';
+    o.buttons.forEach(b => { const x = document.createElement('button'); x.dataset.dwell = '1'; x.className = 'ez-b ' + b.cls; x.textContent = b.label; x.onclick = () => { sh.style.display = 'none'; b.run(); }; row.appendChild(x); });
+    card.append(mk('ez-ic', o.icon || '🎮'), mk('ez-h', o.title), mk('ez-p', o.text), row); sh.appendChild(card); sh.style.display = 'flex';
+    row.style.pointerEvents = 'none'; setTimeout(() => row.style.pointerEvents = '', 900);   // a resting gaze must not press a button at once
+  }
+  const st = document.createElement('style');
+  st.textContent = '[data-dwell]{position:relative;overflow:hidden}[data-dwell].ez-dw{outline:5px solid #e8a317;outline-offset:-5px}' +
+    '[data-dwell].ez-dw::after{content:"";position:absolute;left:0;bottom:0;height:10px;width:100%;background:rgba(0,0,0,.55);transform-origin:left;animation:ezf var(--ezd) linear forwards}' +
+    '@keyframes ezf{from{transform:scaleX(0)}to{transform:scaleX(1)}}' +
+    '#ez-shell{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,28,45,.78);z-index:99999;font-family:system-ui,sans-serif}' +
+    '.ez-card{background:#fff;border-radius:24px;padding:4vh 4vw;text-align:center;max-width:92vw;box-shadow:0 10px 40px rgba(0,0,0,.4)}.ez-ic{font-size:min(18vh,120px);line-height:1.1}' +
+    '.ez-h{font-size:min(7vh,44px);font-weight:700;margin:.2em 0;color:#222}.ez-p{font-size:min(3.5vh,24px);color:#555;margin-bottom:.8em}.ez-row{display:flex;gap:3vw;justify-content:center;flex-wrap:wrap}' +
+    '.ez-b{border:0;border-radius:18px;font-size:min(6vh,36px);padding:2.5vh 4vw;color:#fff;background:#8892a6;font-family:inherit}.ez-b.go{background:#2e9e5b}.ez-b.no{background:#d9534f}';
+  document.head.appendChild(st);
+  let el = null, t = null;
+  const stop = () => { clearTimeout(t); if (el) el.classList.remove('ez-dw'); el = null; };
+  document.addEventListener('pointerover', e => {
+    const x = e.target.closest && e.target.closest('[data-dwell]');
+    if (!x || x === el || !opts.dwellOn) return;
+    const ms = +x.dataset.dwellMs || opts.dwell;   // a component may ask for a faster dwell on some buttons
+    stop(); el = x; x.style.setProperty('--ezd', ms + 'ms'); void x.offsetWidth; x.classList.add('ez-dw');
+    t = setTimeout(() => { const y = el; stop(); y.click(); }, ms);
+  });
+  document.addEventListener('pointerout', e => { if (el && !el.contains(e.relatedTarget)) stop(); });
+  let gt = null;
+  const fire = (type, target, x, y, rel) => { try { target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, relatedTarget: rel || null, pointerType: 'mouse', pointerId: 77, isPrimary: true })); } catch {} };
+  window.addEventListener('message', e => {
+    const m = e.data; if (!m || m.ezeye !== 1) return;
+    if (m.type === 'gaze') {          // camera eye gaze, forwarded by the host: behave like a pointer at this point
+      const t = m.x < 0 ? null : document.elementFromPoint(m.x, m.y);
+      if (t !== gt) { if (gt) fire('pointerout', gt, m.x, m.y, t); if (t) fire('pointerover', t, m.x, m.y, gt); gt = t; }
+      if (t) fire('pointermove', t, m.x, m.y); return;
+    }
+    if (m.type !== 'init') return;
+    window.Ez.config = m.config || {}; window.Ez.name = m.name; window.Ez.lang = m.lang || 'en'; window.Ez.strings = m.strings || {}; document.documentElement.dir = m.dir || 'ltr'; opts.dwell = m.dwell; opts.dwellOn = m.dwellOn;
+    ready = true; cbs.splice(0).forEach(f => f(window.Ez));
+  });
+  post('hello');
+}
+const CSP = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\">";
+let openComp = null, actx = null, lastTone = 0;
+function audioCtx() { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+function hostTone(f, d, type, vol) {
+  const now = performance.now(); if (now - lastTone < 30) return; lastTone = now;
+  try {
+    const a = audioCtx(), o = a.createOscillator(), g = a.createGain(), dur = Math.min(2, Math.max(.05, +d || .3));
+    o.type = ['sine', 'triangle', 'square', 'sawtooth'].includes(type) ? type : 'sine'; o.frequency.value = Math.min(4000, Math.max(50, +f || 440));
+    g.gain.setValueAtTime(Math.min(.5, Math.max(0, +vol || .25)), a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + dur);
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+  } catch {}
+}
+function hostPop() {
+  try {
+    const a = audioCtx(), n = Math.floor(a.sampleRate * .12), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    const src = a.createBufferSource(), g = a.createGain(); g.gain.value = .5; src.buffer = buf; src.connect(g); g.connect(a.destination); src.start();
+  } catch {}
+}
+async function getComponentHtml(url) {
+  const cache = (await idb.get('components')) || {};
+  if (cache[url]) return cache[url];
+  if (url.startsWith('local:')) throw new Error('Component file is missing; re-load it');
+  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+  cache[url] = await r.text(); await idb.set('components', cache); return cache[url];
+}
+async function openComponent(c) {
+  try {
+    const html = await getComponentHtml(c.comp.url);
+    const inject = CSP + '<script>(' + sdkFn.toString() + ')()<\/script>';
+    const doc = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + inject) : inject + html;
+    openComp = { cell: c };
+    $('#compTitle').textContent = c.comp.name || c.label;
+    $('#compFrame').srcdoc = doc;
+    $('#comp').hidden = false;
+  } catch (e) { toast('Could not open component: {msg}', 4000, { msg: e.message }); }
+}
+function closeComp() { $('#comp').hidden = true; $('#compFrame').srcdoc = ''; openComp = null; stopAll(); stopDwell(); }
+$('#compBack').onclick = closeComp;
+window.addEventListener('message', e => {
+  if (!openComp || e.source !== $('#compFrame').contentWindow) return;
+  const m = e.data; if (!m || m.ezeye !== 1) return;
+  switch (m.type) {
+    case 'hello': e.source.postMessage({ ezeye: 1, type: 'init', config: openComp.cell.config || {}, name: openComp.cell.comp.name, strings: STR, lang: settings.ui, dir: document.documentElement.dir, dwell: settings.dwell, dwellOn: settings.dwellOn }, '*'); break;
+    case 'speak': stopAll(); speak(String(m.text || '').slice(0, 500)); break;
+    case 'addWord': sentence.push(String(m.text || '').slice(0, 100)); renderSentence(); break;
+    case 'saveConfig': openComp.cell.config = m.config; saveBoards(); break;
+    case 'close': closeComp(); break;
+    case 'tone': hostTone(m.f, m.d, m.wave, m.vol); break;
+    case 'pop': hostPop(); break;
+  }
+});
+
+function freeSlot(b) {
+  const occ = new Set();
+  b.cells.forEach(c => { for (let i = 0; i < c.w; i++) for (let k = 0; k < c.h; k++) occ.add((c.x + i) + ',' + (c.y + k)); });
+  for (let y = 0; y < b.rows; y++) for (let x = 0; x < b.cols; x++) if (!occ.has(x + ',' + y)) return { x, y };
+  return null;
+}
+async function addComponentCell(url, html, meta) {
+  const b = cur(), slot = freeSlot(b);
+  if (!slot) return toast('This board has no free cell. Make the board bigger or delete a cell.', 4000);
+  const cache = (await idb.get('components')) || {}; cache[url] = html; await idb.set('components', cache);
+  b.cells.push({ id: uid(), label: meta.name, emoji: meta.icon || '🧩', bg: '#d9f2d9', fg: '#111111', ...slot, w: 1, h: 1, comp: { url, name: meta.name }, config: meta.config || {} });
+  saveBoards(); $('#dStore').close(); render(); toast('Added “{name}”. Tap it to customise.', 2500, { name: meta.name });
+}
+function resolveSource(s) {
+  s = s.trim();
+  if (/^https?:\/\//.test(s)) return s;
+  const m = s.match(/^([\w.-]+\/[\w.-]+)(?:@([\w./-]+))?$/);
+  if (m && !s.endsWith('.json')) return `https://cdn.jsdelivr.net/gh/${m[1]}${m[2] ? '@' + m[2] : ''}/registry.json`;
+  return new URL(s, location.href).href;
+}
+async function loadStore() {
+  const list = $('#storeList'); list.textContent = tr('Loading…');
+  $('#stSources').value = settings.sources.join('\n'); list.textContent = '';
+  for (const src of settings.sources) {
+    let reg, url;
+    try {
+      url = resolveSource(src);
+      const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status);
+      reg = await r.json();
+    } catch (e) { const d = document.createElement('div'); d.className = 'hint'; d.textContent = tr('⚠ {src}: {msg}', { src, msg: e.message }) + (location.protocol === 'file:' ? ' ' + tr('(open the app through a web server to read sources)') : ''); list.appendChild(d); continue; }
+    (reg.components || []).forEach(m => {
+      const it = document.createElement('div'); it.className = 'store-item';
+      const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = m.icon || '🧩';
+      const tx = document.createElement('div'); tx.className = 'tx';
+      const nm = document.createElement('b'); nm.textContent = m['name_' + LOC.code] || tr(m.name);
+      const ch = document.createElement('span'); ch.className = 'chip'; ch.textContent = m.type || 'tool'; nm.appendChild(ch);
+      const ds = document.createElement('small'); ds.textContent = (m['description_' + LOC.code] || tr(m.description || '')) + ' · ' + (reg.name || src);
+      tx.append(nm, ds);
+      const bt = document.createElement('button'); bt.className = 'mini'; bt.textContent = tr('+ Add');
+      bt.onclick = async () => {
+        const entry = new URL(m.entry, url).href;
+        if (!entry.startsWith(location.origin + '/') && !confirm(tr('“{name}” is code from {host}.\nIt runs in a sandbox with no network or data access. Add it?', { name: m.name, host: new URL(entry).host }))) return;
+        try { const r = await fetch(entry); if (!r.ok) throw new Error('HTTP ' + r.status); await addComponentCell(entry, await r.text(), { ...m, name: m['name_' + LOC.code] || tr(m.name) }); }
+        catch (e) { toast('Failed: {msg}', 2500, { msg: e.message }); }
+      };
+      it.append(ic, tx, bt); list.appendChild(it);
+    });
+  }
+  if (!list.children.length) list.textContent = tr('No components found.');
+}
+$('#bStore').onclick = () => { $('#dStore').showModal(); loadStore(); };
+$('#stClose').onclick = () => $('#dStore').close();
+$('#stRefresh').onclick = () => { settings.sources = $('#stSources').value.split('\n').map(x => x.trim()).filter(Boolean); saveSettings(); loadStore(); };
+$('#stLocal').onclick = () => $('#stFile').click();
+$('#stFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  await addComponentCell('local:' + uid(), await f.text(), { name: f.name.replace(/\.html?$/i, '') });
+  e.target.value = '';
+};
+
+/* ---------- translations manager ---------- */
+const CODE_RE = /^[a-z]{2,3}(-[A-Za-z0-9]+)?$/;
+const lState = t => $('#lState').textContent = t;
+async function templateObj() { const r = await fetch('locales/template.json'); if (!r.ok) throw new Error('locales/template.json: HTTP ' + r.status); return r.json(); }
+function downloadJSON(name, obj) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' })); a.download = name; a.click(); }
+function langForm() { return { code: $('#lCode').value.trim(), name: $('#lName').value.trim(), dir: $('#lDir').value, speech: $('#lSpeech').value.trim() || $('#lCode').value.trim(), symbols: $('#lSym').value.trim() || $('#lCode').value.trim() }; }
+function langFormOk(f) { if (CODE_RE.test(f.code) && f.name) return true; lState(tr('Enter a language name and a code such as fr or ar')); return false; }
+async function saveLocaleRecord(f, strings) {
+  const all = customLocales(); all[f.code] = { name: f.name, dir: f.dir, speech: f.speech, symbols: f.symbols, strings }; localStorage.setItem('ezeyegaze.locales', JSON.stringify(all));
+  await loadLocaleList(); await setLocale(f.code); fillLangSelect(); saveSettings(); render();
+}
+$('#bLang').onclick = () => { $('#lName').value = LOC.name; $('#lCode').value = LOC.code; $('#lDir').value = LOC.dir; $('#lSpeech').value = LOC.speech || ''; $('#lSym').value = LOC.symbols || ''; lState(''); $('#dLang').showModal(); };
+$('#lClose').onclick = () => $('#dLang').close();
+$('#lTemplate').onclick = async () => { try { downloadJSON('template.json', await templateObj()); } catch (e) { lState(e.message); } };
+$('#lExport').onclick = async () => { try { downloadJSON(LOC.code + '.json', LOC.code === 'en' ? await templateObj() : STR); } catch (e) { lState(e.message); } };
+$('#lImport').onclick = () => { if (langFormOk(langForm())) $('#lFile').click(); };
+$('#lFile').onchange = async e => {
+  try {
+    const f = langForm(), j = JSON.parse(await e.target.files[0].text());
+    if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('not a translation file');
+    const strings = {}; for (const [k, v] of Object.entries(j)) if (typeof v === 'string' && v) strings[k] = v;
+    await saveLocaleRecord(f, strings); lState(tr('Imported {n} strings', { n: Object.keys(strings).length }));
+  } catch (err) { lState(tr('Import failed: {msg}', { msg: err.message })); }
+  e.target.value = '';
+};
+$('#lDel').onclick = async () => {
+  if (!LOC.custom) return lState(tr('Built-in languages cannot be removed. Choose a language you added.'));
+  const all = customLocales(); delete all[LOC.code]; localStorage.setItem('ezeyegaze.locales', JSON.stringify(all));
+  await loadLocaleList(); await setLocale('en'); fillLangSelect(); saveSettings(); render(); lState(tr('Removed'));
+};
+$('#lAI').onclick = async () => {
+  const f = langForm(); if (!langFormOk(f)) return;
+  try {
+    const keys = Object.keys(await templateObj()), out = {};
+    for (let i = 0; i < keys.length; i += 40) {
+      lState(tr('Translating… {done}/{total}', { done: i, total: keys.length }));
+      const txt = await askAI(JSON.stringify(keys.slice(i, i + 40)),
+        `You translate the user-interface strings of a free eye-gaze communication app for children into ${f.name} (language code ${f.code}). The input is a JSON array of English strings. Keep emoji, HTML tags, {placeholders}, line breaks and surrounding punctuation exactly. Strings that start with "seed:" are single everyday words or short sentences for a child's talking board: translate them naturally and do not include the "seed:" prefix in the translation. Reply with ONLY a JSON object that maps each input string, exactly as given, to its translation.`, 4000);
+      const part = extractJSON(txt, '{', '}'); for (const [k, v] of Object.entries(part)) if (typeof v === 'string' && v) out[k] = v;
+    }
+    await saveLocaleRecord(f, out); lState(tr('Done: {n} strings translated. Use “Export this language” to share the file.', { n: Object.keys(out).length }));
+  } catch (e) { lState(tr('Error: {msg}', { msg: e.message })); }
+};
+
+// Clicking the dimmed background asks before closing (a slip must not lose edits). Help and the call confirmation close directly.
+let askFor = null;
+function watchBackdrop(d, ask = true) {
+  if (d.id === 'dCloseAsk') return;
+  let downOut = false;
+  const outside = e => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  d.addEventListener('pointerdown', e => { downOut = e.target === d && outside(e); });
+  d.addEventListener('click', e => {
+    if (!(downOut && e.target === d && outside(e))) return; downOut = false;
+    if (!ask || d.id === 'dHelp' || d.id === 'dOpen') { d.close(); return; }
+    askFor = d; $('#dCloseAsk').showModal();
+  });
+}
+document.querySelectorAll('dialog').forEach(d => { watchBackdrop(d); d.addEventListener('close', () => { if (typeof scanner !== 'undefined') scanner.refresh(); }); });
+$('#caNo').onclick = () => $('#dCloseAsk').close();
+$('#caYes').onclick = () => { $('#dCloseAsk').close(); if (askFor && askFor.open) askFor.close(); askFor = null; };
+
+/* ---------- camera eye gaze (beta): the maths and the wizard live in camera/, see docs/CAMERA.md ---------- */
+let gazeCool = null, gazeLast = null;      // after a gaze selection the new screen must not be selected by the same, unmoved gaze
+let gazeCtl = null, gazePromise = null, gazeHasCal = false, gEl = null, gFrame = null, gzFront = 0;
+const simFactory = () => window.__ezGazeTrackerFactory;            // tests replace the camera with a simulation
+function gazeCtx() {
+  return {
+    tr, toast, idb, cam: () => settings.camera, openPointer: k => openPointer(k), styleTarget: el => styleTarget(el), ui: { openDialog, askYesNo, askText }, saveSettings, onGaze: gazeMove, onBlink: gazeBlink, onState: refreshGazeButtons,
+    createTracker: () => simFactory() ? simFactory()() : import('./camera/tracker.js').then(m => m.createTracker()),
+    listCameras: () => simFactory() ? Promise.resolve([{ id: 'sim', label: 'Simulated camera' }]) : import('./camera/tracker.js').then(m => m.listCameras()),
+  };
+}
+function gaze() { return gazeCtl ? Promise.resolve(gazeCtl) : (gazePromise = gazePromise || import('./camera/gaze-ui.js').then(m => m.initGaze(gazeCtx())).then(c => (gazeCtl = c))); }
+function refreshGazeButtons() {
+  const has = gazeHasCal || !!(gazeCtl && gazeCtl.hasCalibration()), on = !!(gazeCtl && gazeCtl.isLive());
+  $('#bGaze').hidden = !has; $('#bGaze').classList.toggle('on', on); $('#bGazeFix').hidden = !on; $('#gzOn').checked = on;
+}
+async function setGazeOn(on) {
+  try {
+    const g = await gaze();
+    if (on) {
+      if (!g.hasCalibration()) { settings.camera.enabled = false; saveSettings(); g.open(); return; }
+      if (await g.startLive()) { settings.camera.enabled = true; saveSettings(); }
+    } else { g.stopLive(); settings.camera.enabled = false; saveSettings(); }
+  } catch (e) { toast('Camera: {msg}', 5000, { msg: e.message }); }
+  refreshGazeButtons();
+}
+function fireGaze(type, target, x, y, related) {
+  gazeEventNow = true;
+  try { target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, relatedTarget: related || null, pointerType: 'mouse', pointerId: 77, isPrimary: true })); } catch {}
+  gazeEventNow = false;
+}
+// selecting the hovered cell with a long blink or with the switch (Space/Enter), instead of dwell
+function gazeBlink() {
+  const el = gEl && gEl.closest('[data-dwell]'); if (!el || (restOn && !el.matches('#bRest,[data-rest]'))) return;
+  viaDwell = true; try { el.click(); } finally { viaDwell = false; } if (gazeLast) gazeCool = { x: gazeLast.x, y: gazeLast.y };
+}
+document.addEventListener('keydown', e => {
+  if (settings.camera.select !== 'switch' || !(gazeCtl && gazeCtl.isLive()) || (e.key !== ' ' && e.key !== 'Enter')) return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName) && !e.target.closest('#grid')) return; e.preventDefault(); gazeBlink();
+});
+function clearGazeHover() {
+  if (gEl) { fireGaze('pointerout', gEl, 0, 0, null); gEl = null; }
+  if (gFrame) { try { gFrame.contentWindow.postMessage({ ezeye: 1, type: 'gaze', x: -1, y: -1 }, '*'); } catch {} gFrame = null; }
+}
+// A gaze point (viewport px) is turned into pointer events, so the normal dwell logic works for boards, dialogs and components.
+function gazeMove(x, y) {
+  const dot = $('#gazeDot');
+  gazeLast = x == null ? null : { x, y };
+  if (x == null) { gazeCool = null; clearGazeHover(); try { dot.hidePopover(); } catch {} return; }
+  if (settings.camera.showDot || document.getElementById('gz')) {
+    if (dot.dataset.sz != settings.camera.dotSize) { dot.dataset.sz = settings.camera.dotSize; applyPointer(); }
+    dot.style.left = x + 'px'; dot.style.top = y + 'px';
+    let open = false; try { open = dot.matches(':popover-open'); } catch {}
+    const now = performance.now();
+    if (!open || (now - gzFront > 600 && document.querySelector('dialog[open],#gz'))) { try { dot.hidePopover(); } catch {} try { dot.showPopover(); } catch {} gzFront = now; }   // keep it above dialogs
+  } else { try { dot.hidePopover(); } catch {} }
+  if (gazeCool && Math.hypot(x - gazeCool.x, y - gazeCool.y) < Math.max(140, settings.camera.sticky * 2)) { clearGazeHover(); return; }
+  gazeCool = null;
+  const el = document.elementFromPoint(x, y), frame = el && el.id === 'compFrame' ? el : null;
+  if (frame) {                      // over a game: the component handles it inside its sandbox
+    const r = frame.getBoundingClientRect(); frame.contentWindow.postMessage({ ezeye: 1, type: 'gaze', x: x - r.left, y: y - r.top }, '*');
+    if (gEl) { fireGaze('pointerout', gEl, x, y, null); gEl = null; }
+    gFrame = frame; return;
+  }
+  if (gFrame) { try { gFrame.contentWindow.postMessage({ ezeye: 1, type: 'gaze', x: -1, y: -1 }, '*'); } catch {} gFrame = null; }
+  if (el !== gEl) { if (gEl) fireGaze('pointerout', gEl, x, y, el); if (el) fireGaze('pointerover', el, x, y, gEl); gEl = el; }
+  if (el) fireGaze('pointermove', el, x, y);
+}
+$('#bGaze').onclick = () => setGazeOn(!(gazeCtl && gazeCtl.isLive()));
+$('#bGazeFix').onclick = async () => (await gaze()).quickFix();
+$('#gzSetup').onclick = async () => { $('#dSet').close(); try { (await gaze()).open(); } catch (e) { toast('Camera: {msg}', 5000, { msg: e.message }); } };
+$('#gzOn').onchange = () => setGazeOn($('#gzOn').checked);
+$('#gzDot').onchange = () => { settings.camera.showDot = $('#gzDot').checked; saveSettings(); };
+
+/* ---------- boot ---------- */
+(async function () {
+  try { Object.assign(settings, JSON.parse(localStorage.getItem(LS('settings')) || '{}')); settings.ai = { ...DEF_SETTINGS.ai, ...settings.ai }; settings.camera = { ...DEF_SETTINGS.camera, ...settings.camera }; } catch {}
+  ensureAccSettings();
+  await loadLocaleList();
+  if (!localStorage.getItem(LS('settings'))) {      // first run: pick the browser's language if we have it
+    const l = (navigator.language || 'en').toLowerCase().replace(/^iw/, 'he'), hit = localeList.find(x => l === x.code.toLowerCase() || l.startsWith(x.code.toLowerCase() + '-'));
+    if (hit) { settings.ui = hit.code; settings.symLang = hit.symbols || hit.code; }
+  }
+  await setLocale(settings.ui);
+  try { boards = (await idb.get('boards')) || []; meta = { styles: [], lists: [], recs: [], ...((await idb.get('meta')) || {}) }; } catch {}
+  if (!boards.length) { boards = seed(); saveBoards(); }
+  lastJson = JSON.stringify([boards, meta]);
+  curId = boards[0].id;
+  initEditing(); initAccess(); initMedia(); initApps(); initUsers(); initPointer(); applySettings(); loadVoices(); render();
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) { $('#soundHint').style.display = 'block'; const hide = () => { $('#soundHint').style.display = 'none'; }; addEventListener('pointerdown', hide, { once: true }); addEventListener('keydown', hide, { once: true }); }
+  try { gazeHasCal = !!(await idb.get('gazeCal')); } catch {}
+  refreshGazeButtons();
+  if (settings.camera.enabled && gazeHasCal) setTimeout(() => setGazeOn(true), 300);
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+  { const lb = +localStorage.getItem(LS('lastBackup')) || 0;
+    if (localStorage.getItem(LS('edited')) && Date.now() - lb > 14 * 864e5) setTimeout(() => toast('Tip: ⚙️ → Export all, to keep a backup file of your boards', 7000), 2500); }
+  if (!localStorage.getItem('ezeyegaze.seen')) { localStorage.setItem('ezeyegaze.seen', '1'); $('#dHelp').showModal(); }
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
