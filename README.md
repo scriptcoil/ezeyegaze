@@ -4,6 +4,10 @@ A free, open-source, **serverless** eye-gaze communication board (AAC) that runs
 
 No account, no ads, no tracking, no backend. Everything stays on the device. Translatable into any language, with right-to-left support.
 
+## Try it now
+
+**https://scriptcoil.github.io/ezeyegaze/** - open it in any browser, nothing to install.
+
 ## Run it
 
 It is static files only. Pick one:
