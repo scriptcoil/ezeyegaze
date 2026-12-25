@@ -12,8 +12,8 @@ await page.evaluate(() => goTo = null); await page.locator('.cell', { hasText: '
 // ---- speech options
 await page.click('#bSettings'); ok(await page.locator('#accSettings fieldset').count() === 3, 'settings: speech options, selection and switch scanning sections');
 ok(await page.locator('#accSettings select').count() >= 8, 'all the new options are there'); await page.click('#sClose');
-await set('speech.volume', 0.4); await set('speech.rules', [{ from: 'yes', to: 'yeah' }]); await cell(page, 'yes').first().click(); await bad(100);
-let s = await said(); ok(s.length && s[0].t === 'yeah' && Math.abs(s[0].v - 0.4) < .01, 'pronunciation rule and volume are used when speaking (' + JSON.stringify(s[0]) + ')');
+await set('speech.volume', 0.4); await set('speech.rules', [{ from: 'yes', to: 'yeah' }]); await page.evaluate(() => { window.__said = []; }).catch(() => {}); await cell(page, 'yes').first().click(); await bad(100);
+let s = await said(); const y = s.find(x => x.t === 'yeah'); ok(y && Math.abs(y.v - 0.4) < .01, 'pronunciation rule and volume are used when speaking (' + JSON.stringify(y) + ')');
 await reset(); await set('speech.cellSpeak', false); await cell(page, 'no').first().click(); await bad(100);
 ok((await said()).length === 0 && (await words()).includes('no'), 'cells can write without speaking');
 await reset(); await set('speech.typing.word', true); await cell(page, 'help').first().click(); await bad(100); ok((await said()).some(x => x.t === 'help'), '“speak while typing” speaks each word');

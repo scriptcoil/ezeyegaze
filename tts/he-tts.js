@@ -112,10 +112,12 @@ export function createHebrewTTS({ ort, base, fetchBuffer, onProgress, cacheName 
   }
   const open = async key => ort.InferenceSession.create(await download(key), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
 
+  const loading = {};   // one download/start-up per model, however many callers ask at once
+  const once = (k, f) => loading[k] || (loading[k] = f().catch(e => { delete loading[k]; throw e; }));
   async function ensure(voice) {
     voice = MODELS[voice].use || voice;
-    if (!meta) meta = await getJSON('renikud-meta.json');
-    if (!g2p) {
+    if (!meta) meta = await once('meta', () => getJSON('renikud-meta.json'));
+    if (!g2p) await once('g2p', async () => {
       const s = await open('g2p');
       g2p = new G2P(meta, async (ids, mask) => {
         const t = a => new ort.Tensor('int64', BigInt64Array.from(a.map(BigInt)), [1, a.length]);
@@ -123,16 +125,21 @@ export function createHebrewTTS({ ort, base, fetchBuffer, onProgress, cacheName 
         const rows = (x) => { const [, n, k] = x.dims; const d = x.data; return Array.from({ length: n }, (_, i) => d.subarray(i * k, (i + 1) * k)); };
         return { consonant: rows(r.consonant_logits), vowel: rows(r.vowel_logits), stress: rows(r.stress_logits) };
       });
-    }
-    if (!sessions[voice]) { cfgs[voice] = await getJSON(MODELS[voice].cfg); sessions[voice] = await open(voice); }
+    });
+    if (!sessions[voice]) await once('v:' + voice, async () => { cfgs[voice] = await getJSON(MODELS[voice].cfg); sessions[voice] = await open(voice); });
   }
+  // The models can only run one sentence at a time. Games ask for speech again and again; a queue keeps them from colliding.
+  let chain = Promise.resolve();
+  const queued = f => { const p = chain.then(f); chain = p.catch(() => {}); return p; };
 
   /** Samples (Float32Array) and rate of one text. rate: 1 = normal speed. */
-  async function synth(text, voice = 'girl', rate = 1) {
+  function synth(text, voice = 'girl', rate = 1, stale = () => false) { return queued(() => synthNow(text, voice, rate, stale)); }
+  async function synthNow(text, voice, rate, stale) {
     await ensure(voice);
     const shift = MODELS[voice].shift || 1; voice = MODELS[voice].use || voice;
     const cfg = cfgs[voice], sess = sessions[voice], sr = Math.round(cfg.rate * shift), parts = [], gap = new Float32Array(Math.round(sr * .18));
     for (const piece of pieces(text)) {
+      if (stale()) break;
       if (!HEB.test(piece) && !/[a-z0-9]/i.test(piece)) continue;
       let ipa = await g2p.phonemize(piece);
       const ids = phonemeIds(ipa, cfg.phoneme_id_map);
@@ -156,7 +163,7 @@ export function createHebrewTTS({ ort, base, fetchBuffer, onProgress, cacheName 
   function stop() { token++; if (src) { try { src.stop(); } catch {} src = null; } }
   async function speak(text, { voice = 'girl', rate = 1, volume = 1 } = {}) {
     stop(); const my = token;
-    const { samples, rate: sr } = await synth(text, voice, rate);
+    const { samples, rate: sr } = await synth(text, voice, rate, () => my !== token);
     if (my !== token || !samples.length) return;
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === 'suspended') await ctx.resume();

@@ -52,10 +52,11 @@ const ACT_DEF = () => ({
 const homeBoard = () => boards.find(b => b.home) || boards[0];
 function actsOf(c) {
   if (Array.isArray(c.acts)) return c.acts;
-  if (c.comp) return [{ t: 'comp' }];
+  const talk = !(settings.speech && settings.speech.cellSpeak === false);
+  if (c.comp) return talk ? [{ t: 'say' }, { t: 'comp' }] : [{ t: 'comp' }];   // a game or book says its name, then opens
   if (c.url) return [{ t: 'link', url: c.url, ask: c.ask }];
-  if (c.link) return [{ t: 'go', to: c.link }];
-  return settings.speech && settings.speech.cellSpeak === false ? [{ t: 'add' }] : [{ t: 'say' }, { t: 'add' }];
+  if (c.link) return talk ? [{ t: 'say' }, { t: 'go', to: c.link }] : [{ t: 'go', to: c.link }];   // so does a cell that opens another board
+  return talk ? [{ t: 'say' }, { t: 'add' }] : [{ t: 'add' }];
 }
 // every board id a cell can jump to (used by import, delete and analysis)
 const cellLinks = c => [...(c.link ? [c.link] : []), ...((c.acts || []).filter(a => a.t === 'go' && a.to).map(a => a.to))];
