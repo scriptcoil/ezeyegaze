@@ -299,7 +299,7 @@ body.edit .cell{touch-action:none;cursor:grab}
     <div class="btns" style="margin-top:8px"><button type="button" id="sStyles" class="gray">🎨 Styles…</button><button type="button" id="sLists" class="gray">📝 Word lists…</button></div>
   </fieldset>
   <fieldset><legend>Camera eye gaze (beta)</legend>
-    <p class="hint">Use the laptop camera as an eye tracker. It is less precise than a real eye tracker, so use big cells (the main menu works well), steady light and a steady head. The video stays on this device.</p>
+    <p class="hint">Use the camera of a computer, phone or tablet as an eye tracker. It is less precise than a real eye tracker, so use big cells (the main menu works well), steady light and a steady head. The video stays on this device.</p>
     <div class="btns" style="margin-top:0"><button type="button" id="gzSetup" class="gray">👁 Set up camera eye gaze…</button></div>
     <label><input type="checkbox" id="gzOn"> Use camera eye gaze (select by looking)</label>
     <label><input type="checkbox" id="gzDot"> Show where I am looking (gaze dot)</label>
@@ -361,7 +361,7 @@ const idb = (() => {
 
 const DEF_SETTINGS = { dwellOn: true, dwell: 1200, font: 28, autoHome: false, voice: '', rate: 1, pitch: 1,
   sources: ['components/registry.json'],
-  camera: { enabled: false, deviceId: '', points: 9, hold: 1.5, auto: true, degree: 2, head: true, ridge: 0.02, smooth: 55, sticky: 45, blink: 0.13, offsetX: 0, offsetY: 0, gainX: 1, gainY: 1, showDot: true, dotSize: 28, fps: 30, mirror: true },
+  camera: { enabled: false, deviceId: '', points: 9, hold: 1.5, auto: true, degree: 2, head: true, ridge: 0.02, smooth: 55, sticky: 45, blink: 0.13, offsetX: 0, offsetY: 0, gainX: 1, gainY: 1, showDot: true, dotSize: 28, fps: 30, mirror: true, setup: '', held: false, rotate: 'auto', autoModel: true, tilt: false },
   pin: '', symLang: 'en', ui: 'en', barScale: 1, theme: 'default', skin: '',
   ai: { provider: 'anthropic', key: '', model: 'claude-sonnet-5-5', url: '', suggest: false } };
 const PRESET_MODEL = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-4o-mini', grok: 'grok-4', gemini: 'gemini-2.5-flash', custom: '' };
