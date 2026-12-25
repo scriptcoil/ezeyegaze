@@ -46,6 +46,10 @@ No eye tracker? A laptop webcam can be set up as one (calibration with dots, fix
 * The API key is stored only in this browser. It is **not** included in exports unless you tick the box. For a multi-user deployment, put a small proxy in front instead of shipping keys to browsers.
 * Components run in a sandboxed iframe with a strict Content-Security-Policy: no network, no access to boards, keys or storage.
 
+## Hebrew voices
+
+Browsers rarely have a Hebrew voice, so EzEyeGaze has a girl and a boy of its own that run in the page (about 100 MB the first time, then offline). See [docs/HEBREW-VOICE.md](docs/HEBREW-VOICE.md).
+
 ## Symbols licence
 
 ARASAAC pictograms are by Sergio Palao, property of the Government of Aragón, licence [CC BY-NC-SA](https://arasaac.org/terms-of-use). They are fetched on demand, not bundled. Keep the attribution shown in Settings; non-commercial use only.

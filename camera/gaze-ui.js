@@ -4,7 +4,7 @@
 //   3 Review & fix  see the error of every dot; redo / switch off / add dots one by one
 //   4 Test & tune  try it, adjust smoothing, offsets, model; save
 // All visible text goes through tr() so it can be translated (see docs/TRANSLATING.md).
-import { GazeModel, GazeSmoother, applyAdjust, calibrationPlan } from './gaze-core.js';
+import { GazeModel, GazeSmoother, applyAdjust, calibrationPlan, SETUPS, SETUP_KINDS, detectSetup, setupTuning } from './gaze-core.js';
 
 const CSS = `
 #gz{position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:#161b28;color:#e8ecf4;font-family:system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
@@ -40,6 +40,9 @@ const CSS = `
 .gz-side{flex:0 0 340px;overflow:auto;background:#202840;border-radius:12px;padding:12px 14px}
 .gz-foot{display:flex;gap:10px;padding:10px 16px;background:#202840;flex-wrap:wrap}.gz-foot .sp{flex:1}
 .gz-row{display:flex;gap:6px;align-items:center}.gz-row input[type=range]{flex:1}
+.gz-dev{background:#202840;border-radius:10px;padding:8px 12px 12px}.gz-dev h3{margin:4px 0 0;font-size:15px}.gz-dev select{width:100%}.gz-dev details{margin-top:8px}.gz-note{font-size:13px;color:#ffd23f}
+.gz-stage{max-height:62vh;width:min(100%,calc(62vh * var(--ar,1.3333)))}.gz-stage{aspect-ratio:var(--ar,1.3333)}
+@media (max-width:760px){#gz .gz-body{flex-direction:column;padding:10px}#gz .gz-col{min-width:0}#gz .gz-side{flex:0 0 auto;width:100%}#gz .gz-test{flex:0 0 auto;min-height:46vh;min-width:0}#gz .gz-head h2{font-size:15px}#gz .gz-foot{padding:8px 10px}}
 .gz-cross{position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px;z-index:4;pointer-events:none}
 .gz-cross::before,.gz-cross::after{content:"";position:absolute;background:#ffd23f}.gz-cross::before{left:19px;top:0;width:2px;height:40px}.gz-cross::after{top:19px;left:0;height:2px;width:40px}
 `;
@@ -49,6 +52,26 @@ export async function initGaze(ctx) {
   const cam = () => ctx.cam();
   let closedSince = null, fired = false, tracker = null, model = null, live = false, lastRms = null, lastFrame = null, lastFaceT = 0;
   const smoother = new GazeSmoother(cam());
+  // ---- how the device is used: setup kind, screen orientation, tilt sensor
+  const coarse = () => { try { return matchMedia('(pointer:coarse)').matches; } catch { return false; } };
+  const kindOf = () => (SETUP_KINDS.includes(cam().setup) ? cam().setup : detectSetup({ coarse: coarse(), w: innerWidth, h: innerHeight }));
+  const tuning = () => setupTuning(kindOf(), cam().held);
+  const orientKey = () => (screen.orientation && screen.orientation.type) || (innerWidth >= innerHeight ? 'landscape-primary' : 'portrait-primary');
+  const kindName = k => ({ laptop: tr('Computer or laptop'), upright: tr('Phone or tablet, upright'), side: tr('Phone or tablet, on its side'), stand: tr('Tilted device on a stand') }[k] || k);
+  let tiltNow = null, tiltOn = false, reopenSkip = 0, turnedAway = false;
+  const onTilt = e => { if (e.beta != null && e.gamma != null) tiltNow = { db: e.beta * Math.PI / 180, dg: e.gamma * Math.PI / 180 }; };
+  async function startTilt() {         // the motion sensor of a phone or tablet: how the device itself is tilted while held
+    if (tiltOn) return true; if (typeof DeviceOrientationEvent === 'undefined') return false;
+    try {
+      if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') return false;
+      addEventListener('deviceorientation', onTilt); tiltOn = true; return true;
+    } catch { return false; }
+  }
+  function applyKind(kind) {           // choose a setup: the calibration layout, camera request and steadiness that suit it
+    const c = cam(), t = setupTuning(kind, c.held);
+    Object.assign(c, { setup: kind, points: t.points, hold: t.hold, smooth: t.smooth, sticky: t.sticky, fps: t.fps }); ctx.saveSettings();
+  }
+  const needsTilt = () => !!(model && model.fitted && (model.fitted.groups || []).includes('tilt'));
   const listeners = new Set();
   let root = null, body = null, foot = null, chips = null, step = 0, wizardLive = false, saved = true;
 
@@ -73,7 +96,7 @@ export async function initGaze(ctx) {
   await loadCal();
 
   // ---- saved eye-gaze sets: every user keeps several calibrations (with their tuning), each with a name and a date
-  const TUNE = ['points', 'hold', 'auto', 'degree', 'head', 'ridge', 'smooth', 'sticky', 'blink', 'blinkMs', 'select', 'offsetX', 'offsetY', 'gainX', 'gainY'];
+  const TUNE = ['points', 'hold', 'auto', 'degree', 'head', 'ridge', 'smooth', 'sticky', 'blink', 'blinkMs', 'select', 'offsetX', 'offsetY', 'gainX', 'gainY', 'setup', 'held', 'rotate', 'autoModel', 'tilt'];
   let sets = (await idb.get('gazeSets')) || { list: [], active: null };
   const pick = () => Object.fromEntries(TUNE.filter(k => cam()[k] !== undefined).map(k => [k, cam()[k]]));
   const activeSet = () => sets.list.find(x => x.id === sets.active);
@@ -92,6 +115,8 @@ export async function initGaze(ctx) {
   async function syncActive() { const x = activeSet(); if (x && model && model.fitted) { x.tune = pick(); x.model = model.toJSON(); await persistSets(); } }
   async function useSet(id) {
     const x = sets.list.find(q => q.id === id); if (!x) return false;
+    const mo = x.model && x.model.meta && x.model.meta.orient;
+    if (mo && mo !== orientKey()) { toast('This set was made with the screen in another position ({a}). Turn the device back, or calibrate again.', 6000, { a: mo.replace('-primary', '').replace('-secondary', ' (upside down)') }); return false; }
     model = GazeModel.fromJSON(x.model); lastRms = x.rms ?? null; Object.assign(cam(), x.tune || {}); sets.active = id; await persistSets(); await saveCal();
     cam().enabled = true; ctx.saveSettings(); smoother.set(cam()); smoother.reset();
     if (!live) await startLive(); ctx.onState(); return true;
@@ -99,16 +124,22 @@ export async function initGaze(ctx) {
 
   // ---------------------------------------------------------------- tracker + live loop
   function handleFrame(fr) {
+    if (fr.feat && tiltNow) Object.assign(fr.feat, tiltNow);
     lastFrame = fr; listeners.forEach(f => f(fr));
     if (!live || !model || !model.fitted) return;
     const f = fr.feat, now = fr.t || performance.now();
     if (!f) { if (now - lastFaceT > 1000) ctx.onGaze(null); return; }
     lastFaceT = now;
-    if (f.open < cam().blink) {                       // eyes closed: hold the last position; a long close can be the "click"
+    const mo = model.meta && model.meta.orient;
+    if (mo && mo !== orientKey()) { if (!turnedAway) { turnedAway = true; ctx.onGaze(null); toast('The screen is turned. Turn it back, or calibrate again for this position.', 6000); } return; }
+    turnedAway = false;
+    if (needsTilt() && !tiltNow) return;          // this calibration needs the tilt sensor
+    if (f.open < cam().blink) { reopenSkip = 2;                       // eyes closed: hold the last position; a long close can be the "click"
       if (closedSince == null) closedSince = now;
       if (cam().select === 'blink' && !fired && now - closedSince >= cam().blinkMs) { fired = true; ctx.onBlink && ctx.onBlink(); }
       return;
     }
+    if (reopenSkip > 0) { reopenSkip--; return; }      // the eyelid is still moving right after a blink: the numbers are unreliable
     closedSince = null; fired = false;
     const p = model.predict(f); if (!p) return;
     const W = innerWidth, H = innerHeight, a = applyAdjust(p.x * W, p.y * H, W, H, cam());
@@ -117,12 +148,14 @@ export async function initGaze(ctx) {
   }
   async function ensureTracker() {
     if (!tracker) { tracker = await ctx.createTracker(); tracker.onFrame = handleFrame; }
-    tracker.maxFps = cam().fps || 30;
+    tracker.maxFps = cam().fps || 30; tracker.rotate = cam().rotate === undefined || cam().rotate === 'auto' ? 'auto' : +cam().rotate;
+    { const t = tuning(); tracker.res = t.res; tracker.facing = t.facing; }
     if (!tracker.running) await tracker.start(cam().deviceId || undefined);
     return tracker;
   }
   async function startLive() {
     if (!model || !model.fitted) { toast('Camera eye gaze is not calibrated yet'); return false; }
+    if (cam().tilt || needsTilt()) await startTilt();
     try { await ensureTracker(); } catch (e) { toast('Camera: {msg}', 5000, { msg: e.message }); return false; }
     smoother.set(cam()); smoother.reset(); live = true; ctx.onState(); return true;
   }
@@ -198,19 +231,38 @@ export async function initGaze(ctx) {
 
   // ---------------------------------------------------------------- step 1: camera
   async function stepCamera() {
-    shell(1);
+    shell(1); if (!cam().setup) applyKind(kindOf());
     const video = h('video', { playsinline: true, muted: true, autoplay: true }), canvas = h('canvas');
     const stage = h('div', { class: 'gz-stage' + (cam().mirror ? ' mirror' : '') }, video, canvas, h('div', { class: 'ph' }, tr('Starting the camera…')));
     const checks = {};
     const mk = (key, text) => { const li = h('li', { class: 'idle' }, text); checks[key] = (ok, msg) => { li.className = ok ? 'ok' : 'bad'; li.lastChild.nodeValue = msg || text; }; return li; };
-    const list = h('ul', { class: 'gz-list' }, mk('cam', tr('Camera is on')), mk('face', tr('Face found')), mk('eyes', tr('Both eyes are open and visible')), mk('size', tr('Distance is right')), mk('center', tr('Head is in the middle of the picture')), mk('light', tr('Light is good')));
+    const list = h('ul', { class: 'gz-list' }, mk('cam', tr('Camera is on')), mk('face', tr('Face found')), mk('eyes', tr('Both eyes are open and visible')), mk('size', tr('Distance is right')), mk('center', tr('Head is in the middle of the picture')), mk('roll', tr('Head is level in the picture')), mk('light', tr('Light is good')));
     const camSel = h('select', {}), mirror = h('input', { type: 'checkbox' }); mirror.checked = cam().mirror;
     mirror.onchange = () => { cam().mirror = mirror.checked; stage.classList.toggle('mirror', mirror.checked); ctx.saveSettings(); };
     const next = h('button', { class: 'pri', disabled: true, onclick: stepCalibrate }, tr('Next: calibrate') + ' ▸');
+    const rotNote = h('p', { class: 'gz-note' });
+    // ---- how the device is used
+    const c = cam(), tips = () => ({
+      laptop: tr('A computer or laptop: the camera is above the screen and you sit in front of it.'),
+      upright: tr('Stand or lean the device upright with the camera at the top edge, at eye level or a little below, about 30 to 40 cm away. Looking up at the screen from below works worst.'),
+      side: tr('Turn the device on its side, on a stand. The camera is then at the left or the right edge. Calibrate in this position, and again if you turn it the other way.'),
+      stand: tr('Tilt the screen towards the face as much as you can. The camera does not have to be in front. Calibrate in the exact position you will use, with the head steady.') });
+    const kindSel = h('select', {}, SETUP_KINDS.map(k => h('option', { value: k }, kindName(k)))); kindSel.value = kindOf();
+    const kindTip = h('p', { class: 'gz-tip' }, tips()[kindSel.value]);
+    kindSel.onchange = () => { applyKind(kindSel.value); kindTip.textContent = tips()[kindSel.value]; if (tracker) { tracker.res = tuning().res; } };
+    const held = h('input', { type: 'checkbox' }); held.checked = !!c.held; held.onchange = () => { c.held = held.checked; applyKind(kindSel.value); };
+    const tiltBox = h('input', { type: 'checkbox' }); tiltBox.checked = !!c.tilt;
+    tiltBox.onchange = async () => { c.tilt = tiltBox.checked; if (c.tilt && !(await startTilt())) { c.tilt = tiltBox.checked = false; toast('The tilt sensor is not available here.', 4000); } ctx.saveSettings(); };
+    const rotSel = h('select', {}, [['auto', tr('Automatic')], ['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']].map(([v, t]) => h('option', { value: v }, t))); rotSel.value = String(c.rotate ?? 'auto');
+    rotSel.onchange = () => { c.rotate = rotSel.value === 'auto' ? 'auto' : +rotSel.value; if (tracker) tracker.rotate = c.rotate; ctx.saveSettings(); };
+    const dev = h('div', { class: 'gz-dev' }, h('h3', {}, tr('How are you using it?')), kindSel, kindTip,
+      h('label', {}, held, ' ' + tr('The device is held in a hand (not on a stand)')),
+      typeof DeviceOrientationEvent !== 'undefined' && coarse() ? h('label', {}, tiltBox, ' ' + tr('Use the tilt sensor of the device (helps when it moves)')) : null,
+      h('details', {}, h('summary', {}, tr('Advanced')), h('label', {}, tr('Turn the camera picture by')), rotSel));
     const mine = sets.list.length ? h('button', { onclick: openSets }, '💾 ' + tr('My saved settings') + ' (' + sets.list.length + ')') : null;
     body.append(
       h('div', { class: 'gz-col' }, stage, h('label', {}, mirror, ' ' + tr('Mirror the preview'))),
-      h('div', { class: 'gz-col' }, h('label', {}, tr('Camera')), camSel, list,
+      h('div', { class: 'gz-col' }, h('label', {}, tr('Camera')), camSel, list, rotNote, dev,
         h('p', { class: 'gz-tip' }, tr('For the best result: sit about an arm\'s length from the screen, face the light (a window or lamp in front of you, not behind), keep your glasses clean, and keep your head steady and facing the screen.')),
         h('p', { class: 'gz-tip' }, tr('The video is processed on this device only. Nothing is recorded or sent anywhere.'))));
     foot.append(mine, h('span', { class: 'sp' }), next);
@@ -219,13 +271,18 @@ export async function initGaze(ctx) {
       const f = fr.feat; checks.cam(true);
       stage.querySelector('.ph')?.remove();
       if (canvas.width !== fr.w && fr.w) { canvas.width = fr.w; canvas.height = fr.h; }
+      if (fr.w) stage.style.setProperty('--ar', (fr.w / fr.h).toFixed(4));
       const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height);
+      if (fr.rot && tracker && tracker.rotCanvas) { g.drawImage(tracker.rotCanvas, 0, 0, canvas.width, canvas.height); video.style.visibility = 'hidden'; } else video.style.visibility = '';
+      rotNote.textContent = fr.rot ? tr('The camera picture arrives turned. It is turned back automatically ({deg}°).', { deg: fr.rot }) : '';
       if (fr.lm) { g.fillStyle = '#ffd23f'; for (const i of [33, 133, 159, 145, 362, 263, 386, 374, 468, 473]) { g.beginPath(); g.arc(fr.lm[i].x * fr.w, fr.lm[i].y * fr.h, i > 400 ? 4 : 3, 0, 7); g.fill(); } g.strokeStyle = '#5fe08f'; g.lineWidth = 2; g.strokeRect(fr.lm[234].x * fr.w, fr.lm[10].y * fr.h, (fr.lm[454].x - fr.lm[234].x) * fr.w, (fr.lm[152].y - fr.lm[10].y) * fr.h); }
       checks.face(!!f, f ? tr('Face found') : tr('No face found: look at the screen'));
       if (f) {
         checks.eyes(f.open > cam().blink + .03, f.open > cam().blink + .03 ? tr('Both eyes are open and visible') : tr('Eyes look closed or hidden (glasses glare? hair?)'));
-        checks.size(f.scale > .2 && f.scale < .55, f.scale <= .2 ? tr('Move closer to the screen') : f.scale >= .55 ? tr('Move back a little') : tr('Distance is right'));
-        const cen = Math.abs(f.cx - .5) < .2 && Math.abs(f.cy - .45) < .25; checks.center(cen, cen ? tr('Head is in the middle of the picture') : tr('Move so your face is in the middle of the picture'));
+        const [lo, hi] = tuning().sizeOk, wide = kindOf() === 'laptop' ? [.2, .25] : [.35, .4];
+        checks.size(f.scale > lo && f.scale < hi, f.scale <= lo ? tr('Move closer to the screen') : f.scale >= hi ? tr('Move back a little') : tr('Distance is right'));
+        const rl = Math.abs(f.roll ?? 0) < .4; checks.roll(rl, rl ? tr('Head is level in the picture') : tr('Your head looks tilted in the picture: straighten your head or the device'));
+        const cen = Math.abs(f.cx - .5) < wide[0] && Math.abs(f.cy - .45) < wide[1]; checks.center(cen, cen ? tr('Head is in the middle of the picture') : tr('Move so your face is in the middle of the picture'));
       }
       if (fr.brightness != null) { const b = fr.brightness; checks.light(b > 55 && b < 210, b <= 55 ? tr('Too dark: add light in front of you') : b >= 210 ? tr('Too bright: avoid a light behind or glare') : tr('Light is good')); }
       const good = !!f && f.open > cam().blink + .03; if (good) { faceSeen = true; } next.disabled = !faceSeen;
@@ -259,14 +316,17 @@ export async function initGaze(ctx) {
       h('label', {}, auto, ' ' + tr('Start each dot automatically (otherwise press Space or click)')), err));
     foot.append(h('button', { onclick: stepCamera }, '◂ ' + tr('Back')), h('span', { class: 'sp' }),
       h('button', { class: 'pri', onclick: async () => {
-        const plan = calibrationPlan(+c.points); if (plan.length < 9 && c.degree > 1) { c.degree = 1; ctx.saveSettings(); }
+        const plan = calibrationPlan(+c.points, tuning().margin); if (plan.length < 9 && c.degree > 1) { c.degree = 1; ctx.saveSettings(); }
         model = new GazeModel({ degree: c.degree, head: c.head, ridge: c.ridge });
+        model.meta = { orient: orientKey(), setup: kindOf(), held: !!c.held, W: innerWidth, H: innerHeight };
         for (let i = 0; i < plan.length; i++) {
           const s = await capture(i, plan[i][0], plan[i][1], { label: (i + 1) + ' / ' + plan.length });
           if (!s) return stepCalibrate();
           model.setPoint(i, plan[i][0], plan[i][1], s);
         }
-        let r = model.fit(); lastRms = r.rms;
+        let r = c.autoModel !== false ? model.autoFit({ aspect: innerWidth / innerHeight, degrees: plan.length < 9 ? [1] : [1, 2] }) : model.fit();
+        if (r.ok && r.chosen) { c.degree = model.opt.degree; c.head = model.opt.head; c.ridge = model.opt.ridge; ctx.saveSettings(); }
+        lastRms = r.rms;
         if (!r.ok && model.opt.degree > 1) { model.opt.degree = c.degree = 1; ctx.saveSettings(); r = model.fit(); lastRms = r.rms; }
         if (!r.ok) { toast('Not enough good data. Try again with more points or better light.', 5000); return stepCalibrate(); }
         stepReview();
@@ -296,6 +356,7 @@ export async function initGaze(ctx) {
       side.replaceChildren(
         h('h3', {}, tr('Fix the dots one by one')),
         r.ok ? h('p', {}, tr('Average error:') + ' ', h('b', {}, Math.round(mean) + ' px'), ' ', h('span', { class: 'gz-q ' + q }, { good: tr('good'), ok: tr('usable'), poor: tr('poor') }[q])) : h('p', { class: 'gz-tip' }, tr('Not enough active dots for this model. Add dots or use the simple model in the next step.')),
+        r.ok && model.cv != null ? h('p', { class: 'gz-tip' }, tr('Expected error at a new spot:') + ' ≈ ' + Math.round(model.cv * Math.hypot(W, H)) + ' px') : null,
         h('p', { class: 'gz-tip' }, tr('Green ring = where you looked. Red dot = where the camera thought you looked. A long red line means a bad dot: redo it, or switch it off. Click the map to add a dot.')),
         h('table', { class: 'gz-tbl' }, h('tr', {}, h('th', {}, '#'), h('th', {}, tr('Error')), h('th', {}), h('th', {}), h('th', {})),
           rows.map(({ p, e }) => h('tr', { class: (p.enabled ? '' : 'off ') + (p.enabled && e === worst && worst > 0 && rows.length > 3 ? 'worst' : ''), 'data-id': p.id },
@@ -324,6 +385,7 @@ export async function initGaze(ctx) {
   async function stepTest() {
     shell(4); const c = cam();
     if (!model.fitted && !model.fit().ok) { toast('Not enough good dots. Go back and add or redo dots.', 5000); return stepReview(); }
+    if (c.autoModel !== false && model.cv == null) { const r = model.autoFit({ aspect: innerWidth / innerHeight, degrees: model.usable().length < 9 ? [1] : [1, 2] }); if (r.ok && r.chosen) { c.degree = model.opt.degree; c.head = model.opt.head; c.ridge = model.opt.ridge; lastRms = r.rms; ctx.saveSettings(); } }
     smoother.set(c); smoother.reset(); live = true; wizardLive = true; ctx.onState();
     const hits = h('b', {}, '0'); let n = 0;
     const grid = h('div', { class: 'gz-test' }, [1, 2, 3, 4, 5, 6].map(i => h('button', { 'data-dwell': '1', onclick: ev => { const b = ev.currentTarget; b.classList.add('hit'); hits.textContent = ++n; setTimeout(() => b.classList.remove('hit'), 700); } }, String(i))));
@@ -339,9 +401,20 @@ export async function initGaze(ctx) {
         h('button', { class: 'sm', onclick: () => set(0) }, '0'), h('button', { class: 'sm', onclick: () => set(c[key] + 5) }, '+5'), h('button', { class: 'sm', onclick: () => set(c[key] + 20) }, '+20')));
     };
     const refit = () => { const r = model.fit(); if (!r.ok) toast('Not enough dots for this model. Use the simple model or add dots.', 4000); else lastRms = r.rms; smoother.reset(); };
-    const deg = h('select', {}, h('option', { value: 1 }, tr('Simple (needs few dots)')), h('option', { value: 2 }, tr('Curved (more precise, needs 9+ dots)'))); deg.value = c.degree;
-    deg.onchange = () => { c.degree = +deg.value; model.opt.degree = c.degree; ctx.saveSettings(); refit(); };
-    const head = h('input', { type: 'checkbox' }); head.checked = c.head; head.onchange = () => { c.head = head.checked; model.opt.head = c.head; ctx.saveSettings(); refit(); };
+    const deg = h('select', {}, h('option', { value: 'auto' }, tr('Automatic (recommended)')), h('option', { value: 1 }, tr('Simple (needs few dots)')), h('option', { value: 2 }, tr('Curved (more precise, needs 9+ dots)'))); deg.value = c.autoModel !== false ? 'auto' : String(c.degree);
+    const head = h('input', { type: 'checkbox' }); head.checked = c.head;
+    const used = h('p', { class: 'gz-tip' });
+    const showUsed = () => { const nm = { eye: tr('eyes'), lid: tr('eyelids'), head: tr('head position'), pose: tr('head turn and tilt'), tilt: tr('device tilt') }; used.textContent = tr('Using:') + ' ' + model.groups.map(g => nm[g]).join(', ') + ' · ' + (model.opt.degree >= 2 ? tr('curved') : tr('simple')) + (model.cv != null ? ' · ' + tr('expected error ≈ {n} px', { n: Math.round(model.cv * Math.hypot(innerWidth, innerHeight)) }) : ''); };
+    deg.onchange = () => {
+      if (deg.value === 'auto') {
+        c.autoModel = true; const r = model.autoFit({ aspect: innerWidth / innerHeight, degrees: model.usable().length < 9 ? [1] : [1, 2] });
+        if (r.ok && r.chosen) { c.degree = model.opt.degree; c.head = model.opt.head; head.checked = c.head; lastRms = r.rms; } else toast('Not enough dots for this model. Use the simple model or add dots.', 4000);
+        smoother.reset();
+      } else { c.autoModel = false; c.degree = +deg.value; model.opt.degree = c.degree; delete model.opt.groups; model.opt.head = c.head; refit(); }
+      ctx.saveSettings(); showUsed();
+    };
+    head.onchange = () => { c.autoModel = false; deg.value = String(c.degree); c.head = head.checked; model.opt.head = c.head; delete model.opt.groups; ctx.saveSettings(); refit(); showUsed(); };
+    showUsed();
     const selectBy = h('select', {}, h('option', { value: 'dwell' }, tr('Looking (dwell)')), h('option', { value: 'blink' }, tr('A long blink')), h('option', { value: 'switch' }, tr('A switch (Space / Enter)'))); selectBy.value = c.select || 'dwell'; selectBy.onchange = () => { c.select = selectBy.value; ctx.saveSettings(); };
     const nameIn = h('input', { dir: 'auto', value: activeSet()?.name || '', placeholder: tr('Calibration') + ' ' + stamp(Date.now()), style: 'width:100%;font:inherit;padding:6px;border-radius:6px;border:0' });
     const dot = h('input', { type: 'checkbox' }); dot.checked = c.showDot; dot.onchange = () => { c.showDot = dot.checked; ctx.saveSettings(); };
@@ -352,7 +425,7 @@ export async function initGaze(ctx) {
       slider('gainX', tr('Stretch left–right'), .6, 1.6, .02, v => (+v).toFixed(2)), slider('gainY', tr('Stretch up–down'), .6, 1.6, .02, v => (+v).toFixed(2)),
       h('button', { onclick: async () => { c.offsetX = c.offsetY = 0; c.gainX = c.gainY = 1; ctx.saveSettings(); stepTest(); } }, tr('Reset the manual fixes')), ' ',
       h('button', { onclick: async () => { const s = await capture(-1, .5, .5, { label: tr('Look at the centre'), manual: false }); if (s) { setCenterOffsets(meanRaw(s)); smoother.reset(); stepTest(); } } }, '＋ ' + tr('Set the centre from my gaze')),
-      h('h4', {}, tr('Model')), deg, h('label', {}, head, ' ' + tr('Compensate for head movement')),
+      h('h4', {}, tr('Model')), deg, used, h('label', {}, head, ' ' + tr('Compensate for head movement')),
       h('h4', {}, tr('How to select')), h('label', {}, tr('Select a cell by')), selectBy, h('p', { class: 'gz-tip' }, tr('Looking = wait on the cell. Blink = close your eyes for a moment. Switch = press Space or Enter while looking at it.')), slider('blinkMs', tr('Blink: how long to close the eyes'), 300, 1500, 50, v => v + ' ms'),
       h('h4', {}, tr('Gaze dot')), h('label', {}, dot, ' ' + tr('Show where I am looking')), slider('dotSize', tr('Dot size'), 12, 200, 2, v => v + ' px'), h('button', { onclick: () => ctx.openPointer('pt') }, '🎯 ' + tr('Gaze pointer look…')),
       h('h4', {}, tr('Save these settings')), h('label', {}, tr('Name')), nameIn);
@@ -372,7 +445,7 @@ export async function initGaze(ctx) {
         const on = x.id === sets.active, px = x.rms != null && x.W ? Math.round(x.rms * Math.hypot(x.W, x.H) / Math.SQRT2) : null;
         return h('div', { class: 'brow' + (on ? ' cur' : ''), style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px;border-radius:10px;margin:6px 0;background:' + (on ? '#d9f2e3' : '#f1f3f8') },
           h('div', { style: 'flex:1;min-width:180px' }, h('b', {}, x.name), on ? h('span', {}, ' ✔ ' + tr('in use')) : '', h('br'),
-            h('small', {}, tr('Created') + ': ' + stamp(x.createdAt) + (x.updatedAt ? ' · ' + tr('Updated') + ': ' + stamp(x.updatedAt) : '') + (px != null ? ' · ' + tr('error about {n} px', { n: px }) : '') + (x.W ? ' · ' + x.W + '×' + x.H : ''))),
+            h('small', {}, tr('Created') + ': ' + stamp(x.createdAt) + (x.updatedAt ? ' · ' + tr('Updated') + ': ' + stamp(x.updatedAt) : '') + (px != null ? ' · ' + tr('error about {n} px', { n: px }) : '') + (x.W ? ' · ' + x.W + '×' + x.H : '') + (x.model && x.model.meta && x.model.meta.setup ? ' · ' + kindName(x.model.meta.setup) : ''))),
           on ? '' : h('button', { type: 'button', class: 'mini green', onclick: async () => { if (await useSet(x.id)) { toast('Using “{name}”', 3000, { name: x.name }); d.close(); if (root) { saved = true; close(); } } } }, tr('Use')),
           h('button', { type: 'button', class: 'mini gray', onclick: async () => { const n = await ctx.ui.askText(tr('New name'), x.name); if (n && n.trim()) { x.name = n.trim(); await persistSets(); draw(); } } }, tr('Rename')),
           h('button', { type: 'button', class: 'mini gray', onclick: async () => { sets.list.push({ ...structuredClone(x), id: 's' + Date.now().toString(36), name: x.name + ' ' + tr('(copy)'), createdAt: Date.now(), updatedAt: undefined }); await persistSets(); draw(); } }, tr('Copy')),
@@ -383,6 +456,13 @@ export async function initGaze(ctx) {
       [{ text: '👁 ' + tr('Set up a new one…'), cls: 'gray', onclick: () => { open(); } }, '-', { text: tr('Done') }], { ask: false }); draw();
   }
 
+  async function onTurn() {
+    if (!model || !model.fitted) return; const cur = orientKey(), mo = model.meta && model.meta.orient; if (!mo || mo === cur) { turnedAway = false; return; }
+    const alt = [...sets.list].filter(x => x.model && x.model.meta && x.model.meta.orient === cur).sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))[0];
+    if (alt && live && await useSet(alt.id)) toast('Switched to “{name}” for this screen position', 4000, { name: alt.name });
+  }
+  try { screen.orientation.addEventListener('change', onTurn); } catch { addEventListener('orientationchange', onTurn); }
+  if (cam().tilt) startTilt();
   return {
     open, close, quickFix, startLive, stopLive, openSets, activeName: () => activeSet()?.name || '',
     isLive: () => live, hasCalibration: () => !!(model && model.fitted),
