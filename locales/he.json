@@ -819,5 +819,9 @@
  "curved": "מעוקל",
  "simple": "פשוט",
  "expected error ≈ {n} px": "שגיאה צפויה ≈ {n} פיקסלים",
- "Switched to “{name}” for this screen position": "עברנו ל-“{name}” עבור מצב המסך הזה"
+ "Switched to “{name}” for this screen position": "עברנו ל-“{name}” עבור מצב המסך הזה",
+ "Hebrew voice: girl (works on any device, about 100 MB the first time)": "קול עברי: ילדה (עובד בכל מכשיר, כ-100 מ״ב בפעם הראשונה)",
+ "Hebrew voice: boy (works on any device, about 100 MB the first time)": "קול עברי: ילד (עובד בכל מכשיר, כ-100 מ״ב בפעם הראשונה)",
+ "Downloading the Hebrew voice, first time only… {n}%": "מוריד את הקול העברי, רק בפעם הראשונה… {n}%",
+ "The Hebrew voice could not be loaded. It needs the internet the first time.": "לא ניתן לטעון את הקול העברי. בפעם הראשונה נדרש אינטרנט."
 }

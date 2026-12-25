@@ -522,18 +522,45 @@ let voices = [];
 function loadVoices() {
   voices = speechSynthesis.getVoices();
   const sel = $('#sVoice'); sel.innerHTML = ''; sel.add(new Option(tr('Default'), ''));
+  HE_VOICES.forEach(([id, label]) => sel.add(new Option(label(), id)));
   voices.forEach(v => { const o = document.createElement('option'); o.value = v.voiceURI; o.textContent = `${v.name} (${v.lang})`; sel.appendChild(o); });
   sel.value = settings.voice;
 }
 if ('speechSynthesis' in window) { speechSynthesis.onvoiceschanged = loadVoices; }
 let audioEl = null;
-function stopAll() { try { speechSynthesis.cancel(); } catch {} if (audioEl) { audioEl.pause(); audioEl = null; } }
+function stopAll() { try { speechSynthesis.cancel(); } catch {} if (heTTS) heTTS.stop(); if (audioEl) { audioEl.pause(); audioEl = null; } }
+
+/* Hebrew voices that run in the page. Browsers and phones often have no Hebrew voice, so there are two built in: a girl and a boy
+   (tts/he-tts.js, onnxruntime-web). The models (about 100 MB) come from Hugging Face the first time and stay in the browser's cache. */
+const HE_VOICES = [['ezeye:he-girl', () => tr('Hebrew voice: girl (works on any device, about 100 MB the first time)')], ['ezeye:he-boy', () => tr('Hebrew voice: boy (works on any device, about 100 MB the first time)')]];
+const HE_RE = /[\u0590-\u05FF]/;
+let heTTS = null, heLoading = null;
+function heEngine() {
+  return heLoading || (heLoading = (async () => {
+    const [ort, m] = await Promise.all([import('./vendor/ort/ort.wasm.min.mjs'), import('./tts/he-tts.js')]);
+    ort.env.wasm.wasmPaths = new URL('./vendor/ort/', location.href).href; ort.env.wasm.numThreads = 1;   // one thread: pages on GitHub Pages cannot share memory between threads
+    const share = { g2p: 0, girl: 0 };
+    heTTS = m.createHebrewTTS({ ort, base: new URL('./tts/', location.href), onProgress: (k, p) => { share[k] = p; toast('Downloading the Hebrew voice, first time only… {n}%', 3000, { n: Math.round((share.g2p * .21 + share.girl * .79) * 100) }); } });
+    return heTTS;
+  })().catch(e => { heLoading = null; throw e; }));
+}
+async function speakHe(text, voice) {
+  try { await (await heEngine()).speak(text, { voice, rate: settings.rate, volume: settings.speech ? settings.speech.volume : 1 }); }
+  catch (e) { console.warn('Hebrew voice', e); toast('The Hebrew voice could not be loaded. It needs the internet the first time.', 4500); }
+}
 function speak(text, fb) {
-  if (!text || !('speechSynthesis' in window)) return;
+  if (!text) return;
   if (typeof applyRules === 'function') text = applyRules(text);
+  const want = (fb && settings.speech && settings.speech.fbVoice) || settings.voice || '';
+  if (HE_RE.test(text)) {   // Hebrew text: the chosen built-in voice, or one when this device has no Hebrew voice
+    const hasHe = 'speechSynthesis' in window && speechSynthesis.getVoices().some(x => x.lang.toLowerCase().startsWith('he'));
+    const pick = want.startsWith('ezeye:') ? want : (!hasHe && !(navigator.connection && navigator.connection.saveData) ? 'ezeye:he-girl' : '');
+    if (pick) { speakHe(text, pick === 'ezeye:he-boy' ? 'boy' : 'girl'); return; }
+  }
+  if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(text);
   u.volume = settings.speech ? settings.speech.volume : 1;
-  let v = voices.find(v => v.voiceURI === ((fb && settings.speech && settings.speech.fbVoice) || settings.voice));
+  let v = voices.find(v => v.voiceURI === want);
   if (/[\u0590-\u05FF]/.test(text) && !(v && v.lang.startsWith('he'))) { v = voices.find(x => x.lang.startsWith('he')); if (!v) u.lang = 'he-IL'; }   // Hebrew text: use a Hebrew voice
   if (v) { u.voice = v; u.lang = v.lang; } else if (!/[\u0590-\u05FF]/.test(text) && LOC.speech) u.lang = LOC.speech;
   u.rate = settings.rate; u.pitch = settings.pitch;
@@ -996,7 +1023,7 @@ $('#dMenu').onclick = async () => {
   boards = [m.menu, ...boards, m.calls, m.games, m.books]; hist = []; curId = m.menu.id; saveBoards(); $('#dSet').close(); render();
 };
 $('#aProv').onchange = () => { $('#aModel').value = PRESET_MODEL[$('#aProv').value]; readSettings(); };
-$('#sTest').onclick = () => { stopAll(); speak('Hello, this is my voice'); };
+$('#sTest').onclick = () => { stopAll(); speak(($('#sVoice').value || '').startsWith('ezeye:') ? 'שלום, זה הקול שלי' : 'Hello, this is my voice'); };
 $('#sClose').onclick = () => { $('#dSet').close(); suggestSoon(); };
 /* ---------- export / import ---------- */
 async function exportData(list, filename, full) {
