@@ -5,6 +5,7 @@ const browser = await launch();
 const he = await open(browser, { locale: 'he-IL' });
 ok(await he.evaluate(() => document.documentElement.dir) === 'rtl' && (await he.textContent('#title')) === 'תפריט', 'Hebrew browser → right-to-left Hebrew menu');
 await goTo(he, 'לדבר'); ok((await he.locator('.cell').first().innerText()).includes('אני'), 'Hebrew starter words');
+await he.evaluate(() => { window.heEngine = async () => ({ speak: async () => {}, stop() {} }); });   // no 100 MB download in a test
 await he.click('#bHome'); await goTo(he, 'שיחות'); await cell(he, 'אמא').click(); ok((await he.textContent('#toast')).includes('מספר טלפון'), 'Hebrew messages');
 // every string that has a Hebrew translation must actually be translated in the DOM
 await he.click('#bSettings'); await he.waitForTimeout(300);

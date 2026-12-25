@@ -42,6 +42,18 @@ await page.waitForTimeout(60); r = await page.evaluate(() => window.__said);
 ok(r.length === 1 && r[0][1] === 'girl', 'the voice for spoken feedback can be the Hebrew girl too');
 await page.evaluate(() => { settings.speech.fbVoice = ''; });
 
+// ---- 2b a cell that opens a game or another board says its name first
+await page.evaluate(() => { window.__heVoices = false; settings.voice = 'ezeye:he-girl'; window.__said = []; });
+await page.click('#bHome'); await page.waitForTimeout(200);
+await page.evaluate(() => { window.__said = []; });
+await page.locator('.cell', { hasText: 'Games' }).first().click(); await page.waitForTimeout(150);
+ok(await page.evaluate(() => window.__native.concat(window.__said.map(x => x[0])).some(t => /Games/.test(t))), 'a cell that opens another board says its name');
+await page.evaluate(() => { window.__native = []; });
+await page.locator('.cell', { hasText: 'Pop the balloons' }).first().click(); await page.waitForTimeout(400);
+ok(await page.evaluate(() => !document.querySelector('#comp').hidden), 'a game cell opens its game');
+ok(await page.evaluate(() => window.__native.some(t => /balloons/i.test(t))), 'and says its name first');
+await page.click('#compBack');
+
 // ---- 3 the real thing: download the models, make sound
 if (process.env.HE_VOICE_ONLINE) {
   await page.reload(); await page.waitForTimeout(900); await page.click('#hClose').catch(() => {});

@@ -1,5 +1,5 @@
 // Hebrew voice helpers that need no model: splitting text, phoneme ids, and the letters-to-sound step with a fake network.
-import { pieces, phonemeIds, G2P } from '../tts/he-tts.js';
+import { pieces, phonemeIds, G2P, createHebrewTTS } from '../tts/he-tts.js';
 import fs from 'node:fs';
 let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) bad++; };
 const ps = pieces('שלום. מה שלומך? אני בסדר!');
@@ -26,4 +26,22 @@ const g = new G2P(meta, async ids => {
 const out = await g.phonemize('שלום');
 ok(out === 'ʃalˈom', 'letters become sounds with the stress on the likeliest letter: ' + out);
 ok((await g.phonemize('שלום, hi')).endsWith(', hi'), 'punctuation and other letters pass through');
+// Games ask for speech again and again: the models must load once and run one sentence at a time
+{
+  let created = 0, active = 0, maxActive = 0, runs = 0;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const mk = outs => ({ run: async () => { active++; maxActive = Math.max(maxActive, active); runs++; await wait(15); active--; return outs(); } });
+  const g2pOut = () => { const mat = k => ({ dims: [1, 7, k], data: Float32Array.from({ length: 7 * k }, (_, i) => i % k === 1 ? 9 : 0) }); return { consonant_logits: mat(26), vowel_logits: mat(6), stress_logits: mat(2) }; };
+  const ort = { Tensor: class { constructor(t, d, dims) { this.data = d; this.dims = dims; } },
+    InferenceSession: { create: async buf => { created++; await wait(20); return mk(buf[0] === 1 ? g2pOut : () => ({ audio: { data: new Float32Array(2205) } })); } } };
+  const of = globalThis.fetch; globalThis.fetch = async u => String(u).startsWith('file:') ? new Response(fs.readFileSync(new URL(u))) : of(u);
+  const tts = createHebrewTTS({ ort, base: new URL('../tts/', import.meta.url), fetchBuffer: async url => url.includes('renikud') ? new Uint8Array([1]) : new Uint8Array([2]) });
+  const res = await Promise.all([tts.synth('בבבבב'), tts.synth('בבבבב', 'boy'), tts.synth('בבבבב')]);
+  ok(created === 2, 'three requests at once load each model only once (loaded ' + created + ')');
+  ok(maxActive === 1, 'and the models never run two sentences at the same time');
+  ok(res.every(r => r.samples.length > 0), 'every request gets its sound');
+  const stale = await tts.synth('בבבבב', 'girl', 1, () => true);
+  ok(stale.samples.length === 0, 'a request that was replaced meanwhile is skipped');
+  globalThis.fetch = of;
+}
 process.exit(bad ? 1 : 0);
